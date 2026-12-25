@@ -42,11 +42,13 @@ jobs:
           RC=$?
           cat /tmp/gradle.log
           if [ "$RC" -ne 0 ]; then
-            grep -nE "^e: |FAILURE:|ERROR:|Execution failed|Could not|What went wrong|Exception" /tmp/gradle.log | head -n 10 | while IFS= read -r line; do
+            grep -nE "^e: |FAILED|FAILURE:|ERROR:|AssertionError|Exception|Execution failed|Could not|What went wrong" /tmp/gradle.log | head -n 15 | while IFS= read -r line; do
               echo "::error::${line}"
             done
-            tail -n 12 /tmp/gradle.log | while IFS= read -r line; do
-              echo "::error::${line}"
+            for xml in companion/app/build/test-results/testDebugUnitTest/TEST-*.xml; do
+              if [ -f "$xml" ] && grep -q "<failure" "$xml"; then
+                echo "::error::$(basename "$xml"): $(grep -oE 'message="[^"]*"' "$xml" | head -n 5 | tr '\n' ' ')"
+              fi
             done
           fi
           exit "$RC"
