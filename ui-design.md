@@ -131,3 +131,33 @@ Native HyperOS-Island bleibt systemgesteuert. App-Vorschau ist kein Ersatz und k
 - [ ] Keine Änderungen an WebSocket-Protokoll oder Sicherheitsmechanismen ohne dokumentierten Grund.
 
 Erst nach Prüfung als fertig bezeichnen. Nicht durch zusätzliche Effekte, Abhängigkeiten oder künstliche Funktionen von der Kernaufgabe ablenken. Bei Konflikten haben Lesbarkeit, Funktion, Sicherheit und Performance Vorrang vor Glas-Effekten.
+
+## 11. Verbindliche Nutzerreferenzen (25.12.2026)
+
+Vier vom Nutzer bereitgestellte Bilder konkretisieren die Designrichtung. Bild 1: schwebende dunkle Glas-Navbar mit sichtbarem unscharfem Scrollinhalt, heller Auswahlkapsel und optional separater runder Aktion. Bild 2: native Settings-Sheet-Optik mit klarer Typografie, Griff, Schaltern und ruhigen Akzentfarben. Bild 3: optische Glaskante, abgerundete Navigation und gleitender aktiver Tab; kein dekorativer grüner Glow erforderlich. Bild 4: runde transluzente Anrufsteuerungen, eindeutige Icons und rote Auflegen-Aktion. Nur vorhandene Funktionen übernehmen; keine erfundenen FaceTime-, Hold- oder Keypad-Funktionen. Diese Referenzen haben Vorrang vor dem älteren schematischen SVG hinsichtlich der Materialwirkung. Keine fremden Logos oder UI-Assets übernehmen.
+
+## 12. Offizielle Apple-Referenzen und rechtliche Hinweise
+
+Die KI muss die relevanten Seiten lesen und die Prinzipien auf Android übertragen, nicht Apples Implementierung kopieren.
+
+- [Human Interface Guidelines – Übersicht](https://developer.apple.com/design/human-interface-guidelines/)
+- [Design principles](https://developer.apple.com/design/human-interface-guidelines/design-principles)
+- [Layout](https://developer.apple.com/design/human-interface-guidelines/layout): Hierarchie, Ausrichtung, adaptive Layouts und sichere Bereiche.
+- [Typography](https://developer.apple.com/design/human-interface-guidelines/typography): lesbare Schrift und skalierbare Texte.
+- [Writing](https://developer.apple.com/design/human-interface-guidelines/writing): kurze, verständliche UI-Texte.
+- [Motion](https://developer.apple.com/design/human-interface-guidelines/motion): Bewegung als Feedback und reduzierte Bewegung.
+- [Materials](https://developer.apple.com/design/human-interface-guidelines/materials): Glas als separate funktionale Ebene.
+- [Color](https://developer.apple.com/design/human-interface-guidelines/color)
+- [Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility)
+- [Dark Mode](https://developer.apple.com/design/human-interface-guidelines/dark-mode)
+- [Tab bars](https://developer.apple.com/design/human-interface-guidelines/tab-bars)
+- [Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons)
+- [Sheets](https://developer.apple.com/design/human-interface-guidelines/sheets)
+- [Toggles](https://developer.apple.com/design/human-interface-guidelines/toggles)
+- [Apple Design Resources](https://developer.apple.com/design/resources/)
+- [Apple Copyright and Trademark Guidelines](https://www.apple.com/legal/intellectual-property/guidelinesfor3rdparties.html)
+- [Apple Trademark List](https://www.apple.com/legal/intellectual-property/trademark/appletmlist.html)
+- [Apple Developer Terms](https://developer.apple.com/support/terms/)
+- [App Store Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) (nur bei tatsächlicher Relevanz für Apple-Plattformen).
+
+Keine offizielle Verbindung zu Apple suggerieren. Fremde Referenzbilder nur bei geklärten Nutzungsrechten öffentlich weiterverbreiten; die MIT-Lizenz des Projekts erfasst fremde Bilder nicht automatisch. Keine Apple-Schriftdateien, SF-Symbol-Assets oder proprietären Ressourcen ohne passende Lizenz einbinden. Eigene Android-Icons und Systemschrift verwenden. Die Links sind eine thematische Auswahl, keine vollständige Rechtsprüfung.
