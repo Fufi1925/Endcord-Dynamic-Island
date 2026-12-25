@@ -404,12 +404,17 @@ test("SPEAKING-Events, Teilnehmerzahl, Video & Screenshare werden übertragen", 
   assert.equal(initial.video, true);
   assert.equal(initial.screenShare, true);
   assert.equal(initial.speaking, false);
+  assert.equal(Array.isArray(initial.members), true);
+  assert.equal(initial.members.length, 3);
+  assert.equal(initial.members[0].isMe, true);
+  assert.equal(initial.members[0].name, "Du");
 
   t.dispatch("SPEAKING", { userId: "u2", speakingFlags: 1 });
   const talking = s.sent.at(-1);
   assert.equal(talking.speaking, true);
   assert.equal(talking.selfSpeaking, false);
   assert.deepEqual(talking.speakingNames, ["Alice"]);
+  assert.equal(talking.members.find(m => m.id === "u2").speaking, true);
 
   t.dispatch("SPEAKING", { userId: "me", speakingFlags: 1 });
   const both = s.sent.at(-1);

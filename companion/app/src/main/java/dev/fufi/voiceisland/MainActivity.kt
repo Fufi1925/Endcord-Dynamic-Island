@@ -66,6 +66,14 @@ class MainActivity : ComponentActivity() {
             refreshTick.intValue++
         }
 
+    private var onAudioPermissionResult: ((Boolean) -> Unit)? = null
+    private val requestRecordAudio =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            onAudioPermissionResult?.invoke(granted)
+            onAudioPermissionResult = null
+            refreshTick.intValue++
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -80,11 +88,13 @@ class MainActivity : ComponentActivity() {
         val initialAppearance = AppearanceMode.fromKey(CallService.appearanceMode(this))
         val initialReducedTransparency = CallService.isReducedTransparency(this)
         val initialExperimentalFocus = CallService.isExperimentalFocusEnabled(this)
+        val initialAudioPitch = CallService.isAudioPitchEnabled(this)
 
         setContent {
             var appearanceMode by remember { mutableStateOf(initialAppearance) }
             var reducedTransparency by remember { mutableStateOf(initialReducedTransparency) }
             var experimentalFocus by remember { mutableStateOf(initialExperimentalFocus) }
+            var audioPitchEnabled by remember { mutableStateOf(initialAudioPitch) }
             var pairingCode by remember { mutableStateOf(initialToken) }
             var snapshot by remember { mutableStateOf(CallService.currentSnapshot) }
             var selectedTab by remember { mutableStateOf(MainTab.OVERVIEW) }
@@ -132,6 +142,7 @@ class MainActivity : ComponentActivity() {
                     appearanceMode = appearanceMode,
                     reducedTransparency = reducedTransparency,
                     experimentalFocus = experimentalFocus,
+                    audioPitchEnabled = audioPitchEnabled,
                     notificationsEnabled = notificationsEnabled,
                     canPromote = canPromote,
                     hyperOsInfo = hyperOsInfo,
@@ -182,6 +193,24 @@ class MainActivity : ComponentActivity() {
                         CallService.setExperimentalFocusEnabled(this, enabled)
                         if (CallService.currentSnapshot.running) {
                             sendServiceAction(CallService.ACTION_REFRESH)
+                        }
+                    },
+                    onToggleAudioPitch = { enabled ->
+                        if (enabled && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                            onAudioPermissionResult = { granted ->
+                                audioPitchEnabled = granted
+                                CallService.setAudioPitchEnabled(this, granted)
+                                if (CallService.currentSnapshot.running) {
+                                    sendServiceAction(CallService.ACTION_REFRESH)
+                                }
+                            }
+                            requestRecordAudio.launch(Manifest.permission.RECORD_AUDIO)
+                        } else {
+                            audioPitchEnabled = enabled
+                            CallService.setAudioPitchEnabled(this, enabled)
+                            if (CallService.currentSnapshot.running) {
+                                sendServiceAction(CallService.ACTION_REFRESH)
+                            }
                         }
                     },
                     onOpenNotificationSettings = { openNotificationSettings() },
@@ -280,6 +309,7 @@ private fun VoiceIslandRoot(
     appearanceMode: AppearanceMode,
     reducedTransparency: Boolean,
     experimentalFocus: Boolean,
+    audioPitchEnabled: Boolean,
     notificationsEnabled: Boolean,
     canPromote: Boolean,
     hyperOsInfo: String,
@@ -302,6 +332,7 @@ private fun VoiceIslandRoot(
     onChangeAppearance: (AppearanceMode) -> Unit,
     onToggleReducedTransparency: (Boolean) -> Unit,
     onToggleExperimentalFocus: (Boolean) -> Unit,
+    onToggleAudioPitch: (Boolean) -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onOpenLiveUpdateSettings: () -> Unit,
     onOpenBatterySettings: () -> Unit
@@ -389,11 +420,13 @@ private fun VoiceIslandRoot(
                         appearanceMode = appearanceMode,
                         reducedTransparency = reducedTransparency,
                         experimentalFocusEnabled = experimentalFocus,
+                        audioPitchEnabled = audioPitchEnabled,
                         notificationsEnabled = notificationsEnabled,
                         canPromote = canPromote,
                         onChangeAppearance = onChangeAppearance,
                         onToggleReducedTransparency = onToggleReducedTransparency,
                         onToggleExperimentalFocus = onToggleExperimentalFocus,
+                        onToggleAudioPitch = onToggleAudioPitch,
                         onOpenLiveUpdateSettings = onOpenLiveUpdateSettings,
                         onOpenNotificationSettings = onOpenNotificationSettings,
                         onOpenBatterySettings = onOpenBatterySettings,

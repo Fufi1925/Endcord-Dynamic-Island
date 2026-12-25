@@ -41,12 +41,17 @@ class VoiceLiveNotificationTest {
             title = "Lounge",
             guildName = "Team",
             kind = "guild",
-            memberCount = 3
+            memberCount = 3,
+            members = listOf(
+                VoiceIslandSpec.CallMember(id = "me", name = "Du", isMe = true),
+                VoiceIslandSpec.CallMember(id = "u2", name = "Alex", video = true),
+                VoiceIslandSpec.CallMember(id = "u3", name = "Mia", muted = true)
+            )
         )
         val openSpec = VoiceIslandSpec.buildNotificationSpec(open, canPromote = true)!!
         assertEquals("Lounge", openSpec.title)
-        assertEquals("Verbunden · Ruhe", openSpec.contentText)
-        assertEquals("3 im Call", openSpec.subText)
+        assertEquals("3 im Call", openSpec.contentText)
+        assertEquals("Team", openSpec.subText)
         assertEquals("Voice", openSpec.shortCriticalText)
         assertEquals("Stumm", openSpec.muteLabel)
         assertTrue(openSpec.muteTargetValue)
@@ -55,15 +60,18 @@ class VoiceLiveNotificationTest {
         assertFalse(openSpec.speaking)
         assertTrue(openSpec.useCallStyle)
         assertFalse(openSpec.isFallback)
+        assertTrue(openSpec.expandedText.contains("Alex (Video)"))
+        assertTrue(openSpec.expandedText.contains("Mia (Stumm)"))
 
+        // Beim Sprechen: KEIN "Spricht"-Text mehr — nur speaking=true für die grüne Waveform!
         val speaking = open.copy(speaking = true, speakingNames = listOf("Du", "Alex"), video = true)
         val speakSpec = VoiceIslandSpec.buildNotificationSpec(speaking, canPromote = true)!!
-        assertEquals("Spricht: Du, Alex", speakSpec.contentText)
-        assertEquals("Spricht", speakSpec.shortCriticalText)
-        assertEquals("3 im Call · Video", speakSpec.subText)
+        assertEquals("3 im Call", speakSpec.contentText)
+        assertEquals("Voice", speakSpec.shortCriticalText)
+        assertEquals("Team · Video", speakSpec.subText)
         assertTrue(speakSpec.speaking)
-        assertTrue(speakSpec.expandedText.contains("Server: Team"))
-        assertTrue(speakSpec.expandedText.contains("Video an"))
+        assertFalse(speakSpec.contentText.contains("Spricht", ignoreCase = true))
+        assertFalse(speakSpec.shortCriticalText.contains("Spricht", ignoreCase = true))
 
         val muted = open.copy(muted = true, selfMuted = true)
         val mutedSpec = VoiceIslandSpec.buildNotificationSpec(muted, canPromote = true)!!
@@ -87,6 +95,22 @@ class VoiceLiveNotificationTest {
 
         val serverBoth = open.copy(muted = true, deafened = true, serverMuted = true, serverDeafened = true)
         assertEquals("Full-Mute (Server)", VoiceIslandSpec.formatMicStatus(serverBoth))
+    }
+
+    @Test
+    fun synthesizesDynamicFiveBandSpeechLevels() {
+        val silent = VoiceIslandSpec.synthesizeSpeechBands(1.2, speakerCount = 0)
+        assertEquals(listOf(0f, 0f, 0f, 0f, 0f), silent)
+
+        val fullMuted = VoiceIslandSpec.synthesizeSpeechBands(1.2, speakerCount = 2, fullMuted = true)
+        assertEquals(listOf(0f, 0f, 0f, 0f, 0f), fullMuted)
+
+        val t1 = VoiceIslandSpec.synthesizeSpeechBands(0.4, speakerCount = 1)
+        val t2 = VoiceIslandSpec.synthesizeSpeechBands(0.9, speakerCount = 1)
+        assertEquals(5, t1.size)
+        assertEquals(5, t2.size)
+        assertTrue(t1.all { it in 0f..1f })
+        assertTrue(t1 != t2)
     }
 
     @Test

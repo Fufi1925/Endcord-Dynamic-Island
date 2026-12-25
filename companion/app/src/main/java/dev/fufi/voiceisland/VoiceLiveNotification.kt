@@ -82,27 +82,37 @@ class VoiceLiveNotification(private val context: Context) {
     }
 
     /**
-     * Erzeugt das grüne Apple-Style Waveform-Icon (ruhige gerade Linie bei Stille,
-     * aktive Balken beim Sprechen). Nutzt keinen RemoteViews-Hack → voll Live-Update-fähig.
+     * Rendert die 5-Band-Wellenform als echtes farbiges Bitmap (kein monochromes smallIcon):
+     * - Niemand spricht: ruhige WEISSE gerade Linie (#FFFFFF)
+     * - Jemand spricht: dynamische GRÜNE 5-Band-Waveform (#34C759) exakt nach `waveLevels`
+     * - Full-Mute: sanftes Rot (#FF6B7A)
+     * - Stumm (niemand spricht): dezentes Grau (#9CA3AF)
      */
-    private fun drawWaveformBitmap(speaking: Boolean, muted: Boolean, fullMuted: Boolean): Bitmap {
+    private fun drawWaveformBitmap(
+        speaking: Boolean,
+        muted: Boolean,
+        fullMuted: Boolean,
+        waveLevels: List<Float>
+    ): Bitmap {
         val size = 96
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
 
+        val isActiveWave = speaking && !fullMuted
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = when {
                 fullMuted -> Color.parseColor("#2A1519")
-                muted -> Color.parseColor("#1E222A")
-                else -> Color.parseColor("#0C2014")
+                isActiveWave -> Color.parseColor("#0B2214")
+                else -> Color.parseColor("#181C24")
             }
         }
         canvas.drawCircle(size / 2f, size / 2f, size / 2f, bgPaint)
 
         val barColor = when {
             fullMuted -> Color.parseColor("#FF6B7A")
-            muted -> Color.parseColor("#AEB5C0")
-            else -> Color.parseColor("#34C759")
+            isActiveWave -> Color.parseColor("#34C759")
+            muted -> Color.parseColor("#9CA3AF")
+            else -> Color.parseColor("#FFFFFF")
         }
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = barColor
@@ -112,14 +122,16 @@ class VoiceLiveNotification(private val context: Context) {
         }
 
         val midY = size / 2f
-        if (speaking && !fullMuted) {
-            val xs = floatArrayOf(22f, 35f, 48f, 61f, 74f)
-            val halfHeights = floatArrayOf(11f, 22f, 30f, 19f, 10f)
+        if (isActiveWave) {
+            val xs = floatArrayOf(20f, 34f, 48f, 62f, 76f)
+            val maxHalf = 30f
             for (i in xs.indices) {
-                canvas.drawLine(xs[i], midY - halfHeights[i], xs[i], midY + halfHeights[i], paint)
+                val lvl = waveLevels.getOrNull(i)?.coerceIn(0f, 1f) ?: 0.25f
+                val halfHeight = (4f + maxHalf * lvl).coerceAtMost(maxHalf)
+                canvas.drawLine(xs[i], midY - halfHeight, xs[i], midY + halfHeight, paint)
             }
         } else {
-            // Gerade ruhige Linie wie bei Apple im Leerlauf
+            // Ruhige gerade Linie (weiß im aktiven Call ohne Sprache)
             canvas.drawLine(18f, midY, size - 18f, midY, paint)
         }
         return bmp
@@ -132,7 +144,8 @@ class VoiceLiveNotification(private val context: Context) {
         muteIntent: PendingIntent?,
         deafenIntent: PendingIntent?,
         leaveIntent: PendingIntent?,
-        experimentalHyperOsFocus: Boolean
+        experimentalHyperOsFocus: Boolean,
+        waveLevels: List<Float> = emptyList()
     ): Notification {
         ensureChannels()
         val visibility = if (spec.lockscreenPublic) {
@@ -142,11 +155,12 @@ class VoiceLiveNotification(private val context: Context) {
         }
         val accentColor = when {
             spec.fullMuted -> Color.parseColor("#FF6B7A")
-            spec.muted -> Color.parseColor("#8E95A2")
-            else -> Color.parseColor("#34C759")
+            spec.speaking -> Color.parseColor("#34C759")
+            spec.muted -> Color.parseColor("#9CA3AF")
+            else -> Color.parseColor("#FFFFFF")
         }
         val smallIconRes = if (spec.speaking) R.drawable.ic_stat_voice_speaking else R.drawable.ic_stat_voice_line
-        val waveformBmp = drawWaveformBitmap(spec.speaking, spec.muted, spec.fullMuted)
+        val waveformBmp = drawWaveformBitmap(spec.speaking, spec.muted, spec.fullMuted, waveLevels)
         val waveformIcon = Icon.createWithBitmap(waveformBmp)
 
         val builder = Notification.Builder(context, CALL_CHANNEL_ID)
