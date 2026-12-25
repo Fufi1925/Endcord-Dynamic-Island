@@ -4,23 +4,21 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Frosted Dynamic Island Pill -->
     <path
-        android:fillColor="#26FFFFFF"
-        android:strokeColor="#99FFFFFF"
-        android:strokeWidth="1.6"
+        android:fillColor="#FF1C2026"
+        android:strokeColor="#FF30353F"
+        android:strokeWidth="1.5"
         android:pathData="M36,38h36a16,16 0,0 1,16 16v0a16,16 0,0 1,-16 16h-36a16,16 0,0 1,-16 -16v0a16,16 0,0 1,16 -16z" />
-    <!-- Voice waveform bars -->
     <path
-        android:fillColor="#FFFFFFFF"
+        android:fillColor="#FFF3F4F6"
         android:pathData="M39,49a2.2,2.2 0,0 1,2.2 2.2v5.6a2.2,2.2 0,0 1,-4.4 0v-5.6a2.2,2.2 0,0 1,2.2 -2.2z" />
     <path
-        android:fillColor="#FFFFFFFF"
+        android:fillColor="#FFF3F4F6"
         android:pathData="M48.5,43.5a2.2,2.2 0,0 1,2.2 2.2v16.6a2.2,2.2 0,0 1,-4.4 0v-16.6a2.2,2.2 0,0 1,2.2 -2.2z" />
     <path
-        android:fillColor="#FF7CE8D8"
+        android:fillColor="#FFC1C9FF"
         android:pathData="M58,47a2.2,2.2 0,0 1,2.2 2.2v9.6a2.2,2.2 0,0 1,-4.4 0v-9.6a2.2,2.2 0,0 1,2.2 -2.2z" />
     <path
-        android:fillColor="#FFFFFFFF"
+        android:fillColor="#FFF3F4F6"
         android:pathData="M67.5,50a2.2,2.2 0,0 1,2.2 2.2v3.6a2.2,2.2 0,0 1,-4.4 0v-3.6a2.2,2.2 0,0 1,2.2 -2.2z" />
 </vector>

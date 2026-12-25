@@ -22,6 +22,7 @@ class CallService : Service() {
         val connected: Boolean = false,
         val connectionDetail: String = "Dienst gestoppt",
         val activeCallTitle: String = "",
+        val activeGuildName: String = "",
         val activeChannelId: String = "",
         val activeKind: String = "",
         val startedAt: Long = 0L,
@@ -31,6 +32,12 @@ class CallService : Service() {
         val selfDeafened: Boolean = false,
         val serverMuted: Boolean = false,
         val serverDeafened: Boolean = false,
+        val speaking: Boolean = false,
+        val selfSpeaking: Boolean = false,
+        val speakingNames: List<String> = emptyList(),
+        val memberCount: Int = 0,
+        val video: Boolean = false,
+        val screenShare: Boolean = false,
         val isTesting: Boolean = false,
         val isFallback: Boolean = false,
         val hasPromotableCharacteristics: Boolean? = null,
@@ -108,6 +115,7 @@ class CallService : Service() {
                 }
             }
             ACTION_TEST -> startTestCall()
+            ACTION_TEST_SPEAK -> toggleTestSpeaking()
             ACTION_TEST_STOP -> stopTestCall()
             ACTION_RELOAD_TOKEN -> {
                 dismissedChannelId = null
@@ -159,19 +167,38 @@ class CallService : Service() {
             inCall = true,
             channelId = "test-channel",
             kind = "guild",
-            title = "Testanruf · Voice Island",
+            title = "Testanruf",
+            guildName = "Voice Island",
             muted = false,
             deafened = false,
             selfMuted = false,
             selfDeafened = false,
+            speaking = false,
+            selfSpeaking = false,
+            speakingNames = emptyList(),
+            memberCount = 4,
+            video = false,
+            screenShare = false,
             startedAt = System.currentTimeMillis(),
             showDuration = true,
             showMicStatus = true,
+            showSpeakingIndicator = true,
             showMute = true,
             showDeafen = true,
             showLeave = true,
             lockscreenPublic = true,
             allowFallback = true
+        )
+        render(testState)
+    }
+
+    private fun toggleTestSpeaking() {
+        val testing = testState ?: return
+        val next = !testing.speaking
+        testState = testing.copy(
+            speaking = next,
+            selfSpeaking = next,
+            speakingNames = if (next) listOf("Du", "Alex") else emptyList()
         )
         render(testState)
     }
@@ -217,6 +244,7 @@ class CallService : Service() {
         updateSnapshot {
             it.copy(
                 activeCallTitle = "",
+                activeGuildName = "",
                 activeChannelId = "",
                 activeKind = "",
                 startedAt = 0L,
@@ -226,6 +254,12 @@ class CallService : Service() {
                 selfDeafened = false,
                 serverMuted = false,
                 serverDeafened = false,
+                speaking = false,
+                selfSpeaking = false,
+                speakingNames = emptyList(),
+                memberCount = 0,
+                video = false,
+                screenShare = false,
                 isTesting = testState != null,
                 isFallback = false,
                 hasPromotableCharacteristics = null,
@@ -309,6 +343,7 @@ class CallService : Service() {
         updateSnapshot {
             it.copy(
                 activeCallTitle = spec.title,
+                activeGuildName = state.guildName,
                 activeChannelId = spec.channelId,
                 activeKind = state.kind,
                 startedAt = spec.startedAt,
@@ -318,6 +353,12 @@ class CallService : Service() {
                 selfDeafened = state.selfDeafened,
                 serverMuted = state.serverMuted,
                 serverDeafened = state.serverDeafened,
+                speaking = spec.speaking,
+                selfSpeaking = state.selfSpeaking,
+                speakingNames = state.speakingNames,
+                memberCount = state.memberCount,
+                video = state.video,
+                screenShare = state.screenShare,
                 isTesting = testState != null,
                 isFallback = spec.isFallback,
                 hasPromotableCharacteristics = postedDiag.hasPromotableCharacteristics,
@@ -342,20 +383,36 @@ class CallService : Service() {
         if (message == null || !message.optBoolean("inCall")) return null
         val muted = message.optBoolean("muted")
         val deafened = message.optBoolean("deafened")
+        val namesArray = message.optJSONArray("speakingNames")
+        val speakingNames = mutableListOf<String>()
+        if (namesArray != null) {
+            for (i in 0 until minOf(namesArray.length(), 3)) {
+                val item = namesArray.optString(i).trim()
+                if (item.isNotEmpty()) speakingNames.add(item)
+            }
+        }
         return VoiceIslandSpec.CallState(
             inCall = true,
             channelId = message.optString("channelId"),
             kind = message.optString("kind", "guild"),
             title = message.optString("title", "Discord-Anruf"),
+            guildName = message.optString("guildName", ""),
             muted = muted,
             deafened = deafened,
             selfMuted = message.optBoolean("selfMuted", muted),
             selfDeafened = message.optBoolean("selfDeafened", deafened),
             serverMuted = message.optBoolean("serverMuted", false),
             serverDeafened = message.optBoolean("serverDeafened", false),
+            speaking = message.optBoolean("speaking", false),
+            selfSpeaking = message.optBoolean("selfSpeaking", false),
+            speakingNames = speakingNames,
+            memberCount = message.optInt("memberCount", 0).coerceAtLeast(0),
+            video = message.optBoolean("video", false),
+            screenShare = message.optBoolean("screenShare", false),
             startedAt = message.optLong("startedAt", System.currentTimeMillis()),
             showDuration = message.optBoolean("duration", true),
             showMicStatus = message.optBoolean("micStatus", true),
+            showSpeakingIndicator = message.optBoolean("speakingIndicator", true),
             showMute = message.optBoolean("mute", true),
             showDeafen = message.optBoolean("deafen", true),
             showLeave = message.optBoolean("leave", true),
@@ -370,6 +427,7 @@ class CallService : Service() {
         const val ACTION_LEAVE = "dev.fufi.voiceisland.LEAVE"
         const val ACTION_DISMISSED = "dev.fufi.voiceisland.DISMISSED"
         const val ACTION_TEST = "dev.fufi.voiceisland.TEST"
+        const val ACTION_TEST_SPEAK = "dev.fufi.voiceisland.TEST_SPEAK"
         const val ACTION_TEST_STOP = "dev.fufi.voiceisland.TEST_STOP"
         const val ACTION_RELOAD_TOKEN = "dev.fufi.voiceisland.RELOAD_TOKEN"
         const val ACTION_REFRESH = "dev.fufi.voiceisland.REFRESH"
@@ -378,6 +436,8 @@ class CallService : Service() {
         private const val PREFS = "pairing"
         private const val KEY_TOKEN = "token"
         private const val KEY_EXPERIMENTAL_FOCUS = "experimental_hyperos_focus"
+        private const val KEY_APPEARANCE_MODE = "appearance_mode"
+        private const val KEY_REDUCED_TRANSPARENCY = "reduced_transparency"
 
         @Volatile
         var currentSnapshot: ServiceSnapshot = ServiceSnapshot()
@@ -418,6 +478,20 @@ class CallService : Service() {
 
         fun setExperimentalFocusEnabled(context: Context, enabled: Boolean) {
             context.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_EXPERIMENTAL_FOCUS, enabled).apply()
+        }
+
+        fun appearanceMode(context: Context): String =
+            context.getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_APPEARANCE_MODE, "system") ?: "system"
+
+        fun setAppearanceMode(context: Context, mode: String) {
+            context.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_APPEARANCE_MODE, mode).apply()
+        }
+
+        fun isReducedTransparency(context: Context): Boolean =
+            context.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_REDUCED_TRANSPARENCY, false)
+
+        fun setReducedTransparency(context: Context, enabled: Boolean) {
+            context.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_REDUCED_TRANSPARENCY, enabled).apply()
         }
     }
 }

@@ -1,6 +1,121 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Voice Island</string>
-    <string name="app_subtitle">Live Updates für Endcord</string>
     <string name="plugin_url">https://raw.githubusercontent.com/Fufi1925/Endcord-Dynamic-Island/main/plugin/</string>
+
+    <!-- Navigation -->
+    <string name="nav_overview">Übersicht</string>
+    <string name="nav_pairing">Kopplung</string>
+    <string name="nav_settings">Optionen</string>
+
+    <!-- Status -->
+    <string name="status_connected">Verbunden</string>
+    <string name="status_disconnected">Nicht verbunden</string>
+    <string name="status_service_running">Dienst läuft</string>
+    <string name="status_service_stopped">Dienst gestoppt</string>
+    <string name="status_waiting_endcord">Endcord ist nicht verbunden.</string>
+    <string name="status_check_code">Kopplungscode prüfen</string>
+    <string name="status_live_allowed">Live Updates erlaubt</string>
+    <string name="status_live_denied">Live Updates sind nicht erlaubt.</string>
+    <string name="status_live_unsupported">Live Updates benötigen Android 16+</string>
+    <string name="status_notif_allowed">Benachrichtigungen erlaubt</string>
+    <string name="status_notif_denied">Benachrichtigungen sind blockiert.</string>
+
+    <!-- Overview -->
+    <string name="overview_title">Voice Island</string>
+    <string name="overview_preview_heading">Island-Vorschau</string>
+    <string name="overview_preview_tag">Vorschau</string>
+    <string name="overview_preview_disclaimer">Nur eine Vorschau in der App. Die echte Island steuert Android.</string>
+    <string name="overview_no_call">Kein aktiver Anruf</string>
+    <string name="overview_no_call_hint">Tritt einem Voice-Channel in Endcord bei oder starte einen Testanruf.</string>
+    <string name="overview_start_service">Dienst starten</string>
+    <string name="overview_stop_service">Dienst beenden</string>
+    <string name="overview_start_test">Testanruf starten</string>
+    <string name="overview_stop_test">Testanruf beenden</string>
+    <string name="overview_open_settings">Einstellungen öffnen</string>
+    <string name="overview_hint_disconnected">Endcord ist nicht verbunden. Öffne Endcord und prüfe den Kopplungscode.</string>
+    <string name="overview_mic_on">Verbunden · Ruhe</string>
+    <string name="overview_speaking">Aktiv im Gespräch</string>
+    <string name="overview_mic_muted">Stumm</string>
+    <string name="overview_audio_disabled">Full-Mute</string>
+    <string name="overview_pending">Warte auf Bestätigung</string>
+    <string name="overview_test_label">Testanruf</string>
+    <string name="overview_fallback_label">Fallback</string>
+    <string name="overview_test_speak_on">Sprechen testen</string>
+    <string name="overview_test_speak_off">Sprechen stoppen</string>
+    <string name="overview_expand">Aufklappen</string>
+    <string name="overview_collapse">Einklappen</string>
+    <string name="overview_action_mute">Stumm</string>
+    <string name="overview_action_unmute">Stumm aus</string>
+    <string name="overview_action_full_mute">Full Mute</string>
+    <string name="overview_action_full_unmute">Full Mute aus</string>
+    <string name="overview_action_leave">Verlassen</string>
+    <string name="overview_in_call_count">%1$d im Call</string>
+    <string name="overview_speaking_names">Spricht: %1$s</string>
+    <string name="overview_video">Video</string>
+    <string name="overview_stream">Stream</string>
+
+    <!-- Controls / Accessibility -->
+    <string name="cd_mute">Stumm schalten</string>
+    <string name="cd_unmute">Stumm aufheben</string>
+    <string name="cd_deafen">Full Mute aktivieren</string>
+    <string name="cd_undeafen">Full Mute aufheben</string>
+    <string name="cd_leave">Anruf verlassen</string>
+    <string name="cd_show_code">Kopplungscode anzeigen</string>
+    <string name="cd_hide_code">Kopplungscode verbergen</string>
+    <string name="cd_back">Zurück</string>
+
+    <!-- Pairing -->
+    <string name="pairing_title">Kopplung</string>
+    <string name="pairing_subtitle">Verbinde dein Endcord-Plugin.</string>
+    <string name="pairing_code_label">Kopplungscode</string>
+    <string name="pairing_copy_code">Code kopieren</string>
+    <string name="pairing_copied">Code kopiert</string>
+    <string name="pairing_copy_link">Plugin-Link kopieren</string>
+    <string name="pairing_link_copied">Plugin-Link kopiert</string>
+    <string name="pairing_step_1">1. Plugin-Einstellungen öffnen</string>
+    <string name="pairing_step_2">2. Code einfügen</string>
+    <string name="pairing_step_3">3. Verbindung prüfen</string>
+    <string name="pairing_regenerate">Code neu generieren</string>
+    <string name="pairing_regen_title">Kopplungscode neu generieren?</string>
+    <string name="pairing_regen_body">Die bisherige Kopplung wird ungültig. Du musst den neuen Code danach in Endcord einfügen.</string>
+    <string name="pairing_regen_confirm">Neu generieren</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="close">Schließen</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Einstellungen</string>
+    <string name="settings_appearance">Darstellung</string>
+    <string name="settings_appearance_system">System</string>
+    <string name="settings_appearance_light">Hell</string>
+    <string name="settings_appearance_dark">Dunkel</string>
+    <string name="settings_reduced_transparency">Reduzierte Transparenz</string>
+    <string name="settings_reduced_transparency_hint">Verwendet opake statt getönter Navigationsflächen.</string>
+    <string name="settings_live_updates">Live Updates</string>
+    <string name="settings_lockscreen">Sperrbildschirm</string>
+    <string name="settings_lockscreen_body">Mute, Deafen und Verlassen erfordern auf dem Sperrbildschirm ab Android 12 eine Entsperrung. Die Sichtbarkeit kannst du in den Android-Benachrichtigungseinstellungen anpassen.</string>
+    <string name="settings_background">Hintergrunddienst</string>
+    <string name="settings_background_hint">Stelle den Akkuverbrauch in HyperOS auf „Keine Einschränkungen“, damit der Dienst im Hintergrund erreichbar bleibt.</string>
+    <string name="settings_stop_consequence">Beendet den lokalen Server und entfernt aktive Anrufbenachrichtigungen.</string>
+    <string name="settings_battery_open">Akku-Einstellungen öffnen</string>
+    <string name="settings_focus_title">Xiaomi-Focus-Extras</string>
+    <string name="settings_focus_hint">Experimentell (miui.focus.param). Standard: Aus.</string>
+    <string name="settings_diagnostics">Diagnose</string>
+    <string name="settings_open_android">Systemeinstellungen öffnen</string>
+
+    <!-- Diagnostics -->
+    <string name="diag_title">Diagnose</string>
+    <string name="diag_device">Gerät</string>
+    <string name="diag_android">Android</string>
+    <string name="diag_hyperos">HyperOS / MIUI</string>
+    <string name="diag_port">Lokaler Port</string>
+    <string name="diag_can_promote">Live-Update-Berechtigung</string>
+    <string name="diag_promotable">Förderfähig (hasPromotableCharacteristics)</string>
+    <string name="diag_promoted_flag">Promoviert (FLAG_PROMOTED_ONGOING)</string>
+    <string name="diag_last_error">Letzter Fehler</string>
+    <string name="diag_none">Keine</string>
+    <string name="diag_yes">Ja</string>
+    <string name="diag_no">Nein</string>
+    <string name="diag_not_detected">Nicht erkannt</string>
+    <string name="diag_token_note">Der Kopplungscode wird in der Diagnose nicht angezeigt.</string>
 </resources>

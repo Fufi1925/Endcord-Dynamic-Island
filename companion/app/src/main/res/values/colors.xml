@@ -1,32 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="vi_bg">#F2F4F8</color>
-    <color name="vi_glass_surface">#CCFFFFFF</color>
-    <color name="vi_glass_hero">#D9FFFFFF</color>
-    <color name="vi_glass_pill">#B3FFFFFF</color>
-    <color name="vi_glass_code">#E6ECEFF7</color>
-    <color name="vi_glass_border">#26101828</color>
-    <color name="vi_glass_border_strong">#335B6CFF</color>
-    <color name="vi_ripple">#1A101828</color>
-    <color name="vi_divider">#14101828</color>
-
-    <color name="vi_text_primary">#101322</color>
-    <color name="vi_text_secondary">#555D74</color>
-    <color name="vi_text_muted">#7B849B</color>
-
-    <color name="vi_accent">#4F63FF</color>
-    <color name="vi_accent_end">#7A5CFF</color>
-    <color name="vi_accent_soft">#1F4F63FF</color>
-    <color name="vi_on_accent">#FFFFFF</color>
-
-    <color name="vi_ok">#15A362</color>
-    <color name="vi_ok_soft">#1F15A362</color>
-    <color name="vi_warn">#D98200</color>
-    <color name="vi_warn_soft">#1FD98200</color>
-    <color name="vi_danger">#D93848</color>
-    <color name="vi_danger_soft">#1CD93848</color>
-
-    <color name="vi_orb_1">#555B73FF</color>
-    <color name="vi_orb_2">#448C5EFF</color>
-    <color name="vi_orb_3">#3324C8B4</color>
+    <color name="vi_background">#F5F6F8</color>
+    <color name="vi_surface">#FFFFFF</color>
+    <color name="vi_text_primary">#17191E</color>
+    <color name="vi_text_secondary">#535B68</color>
+    <color name="vi_accent">#4654B8</color>
+    <color name="vi_success">#176B45</color>
+    <color name="vi_error">#A62939</color>
+    <color name="vi_divider">#DDE1E7</color>
 </resources>

@@ -18,15 +18,23 @@ object VoiceIslandSpec {
         val channelId: String = "",
         val kind: String = "guild",
         val title: String = "Discord-Anruf",
+        val guildName: String = "",
         val muted: Boolean = false,
         val deafened: Boolean = false,
         val selfMuted: Boolean = muted,
         val selfDeafened: Boolean = deafened,
         val serverMuted: Boolean = false,
         val serverDeafened: Boolean = false,
+        val speaking: Boolean = false,
+        val selfSpeaking: Boolean = false,
+        val speakingNames: List<String> = emptyList(),
+        val memberCount: Int = 0,
+        val video: Boolean = false,
+        val screenShare: Boolean = false,
         val startedAt: Long = 0L,
         val showDuration: Boolean = true,
         val showMicStatus: Boolean = true,
+        val showSpeakingIndicator: Boolean = true,
         val showMute: Boolean = true,
         val showDeafen: Boolean = true,
         val showLeave: Boolean = true,
@@ -38,7 +46,12 @@ object VoiceIslandSpec {
         val channelId: String,
         val title: String,
         val contentText: String,
+        val expandedText: String,
+        val subText: String,
         val shortCriticalText: String,
+        val speaking: Boolean,
+        val muted: Boolean,
+        val fullMuted: Boolean,
         val showDuration: Boolean,
         val startedAt: Long,
         val lockscreenPublic: Boolean,
@@ -63,18 +76,42 @@ object VoiceIslandSpec {
     fun formatMicStatus(state: CallState): String {
         if (!state.showMicStatus) return "Im Anruf"
         return when {
-            state.serverDeafened && state.serverMuted -> "Vom Server taub & stumm"
-            state.serverDeafened -> "Vom Server taubgestellt"
-            state.serverMuted -> "Vom Server stummgeschaltet"
-            state.deafened -> "Taub und stumm"
-            state.muted -> "Mikrofon stumm"
-            else -> "Mikrofon an"
+            state.serverDeafened -> "Full-Mute (Server)"
+            state.serverMuted -> "Stumm (Server)"
+            state.deafened -> "Full-Mute"
+            state.muted -> "Stumm"
+            state.showSpeakingIndicator && state.speaking && state.speakingNames.isNotEmpty() ->
+                "Spricht: ${state.speakingNames.joinToString(", ")}"
+            state.showSpeakingIndicator && state.speaking -> "Aktiv im Gespräch"
+            else -> "Verbunden · Ruhe"
         }
     }
 
+    fun formatSubText(state: CallState): String {
+        val parts = mutableListOf<String>()
+        if (state.memberCount > 0) parts.add("${state.memberCount} im Call")
+        if (state.video) parts.add("Video")
+        if (state.screenShare) parts.add("Stream")
+        if (parts.isEmpty() && state.guildName.isNotBlank()) parts.add(state.guildName)
+        return parts.joinToString(" · ")
+    }
+
+    fun formatExpandedText(state: CallState): String {
+        val lines = mutableListOf(formatMicStatus(state))
+        if (state.guildName.isNotBlank()) lines.add("Server: ${state.guildName}")
+        if (state.memberCount > 0) lines.add("Teilnehmer: ${state.memberCount}")
+        if (state.speakingNames.isNotEmpty()) lines.add("Es spricht: ${state.speakingNames.joinToString(", ")}")
+        val mediaFlags = mutableListOf<String>()
+        if (state.video) mediaFlags.add("Video an")
+        if (state.screenShare) mediaFlags.add("Bildschirmfreigabe")
+        if (mediaFlags.isNotEmpty()) lines.add(mediaFlags.joinToString(" · "))
+        return lines.joinToString("\n")
+    }
+
     fun formatShortCriticalText(state: CallState): String = when {
-        state.serverDeafened || state.deafened -> "Taub"
+        state.serverDeafened || state.deafened -> "Full-Mute"
         state.serverMuted || state.muted -> "Stumm"
+        state.showSpeakingIndicator && state.speaking -> "Spricht"
         state.kind == "dm" -> "Anruf"
         state.kind == "group" -> "Gruppe"
         else -> "Voice"
@@ -92,23 +129,29 @@ object VoiceIslandSpec {
 
         val cleanTitle = state.title.trim().ifEmpty { defaultTitle(state.kind) }.take(80)
         val effectiveStartedAt = if (state.startedAt > 0L) state.startedAt else nowMs
-        // Die Mute/Deafen-Tasten steuern den lokalen Self-Status (kein FakeMute).
+        // Die Tasten steuern den lokalen Self-Status (kein FakeMute).
         val nextMute = !state.selfMuted
         val nextDeaf = !state.selfDeafened
+        val activeSpeaking = state.showSpeakingIndicator && state.speaking && !state.deafened
 
         return NotificationSpec(
             channelId = state.channelId,
             title = cleanTitle,
             contentText = formatMicStatus(state),
+            expandedText = formatExpandedText(state),
+            subText = formatSubText(state),
             shortCriticalText = formatShortCriticalText(state),
+            speaking = activeSpeaking,
+            muted = state.muted,
+            fullMuted = state.deafened,
             showDuration = state.showDuration,
             startedAt = effectiveStartedAt,
             lockscreenPublic = state.lockscreenPublic,
             showMute = state.showMute,
-            muteLabel = if (state.selfMuted) "Unmute" else "Mute",
+            muteLabel = if (state.selfMuted) "Stumm aus" else "Stumm",
             muteTargetValue = nextMute,
             showDeafen = state.showDeafen,
-            deafenLabel = if (state.selfDeafened) "Undeafen" else "Deafen",
+            deafenLabel = if (state.selfDeafened) "Full Mute aus" else "Full Mute",
             deafenTargetValue = nextDeaf,
             showLeave = state.showLeave,
             useCallStyle = state.showLeave,

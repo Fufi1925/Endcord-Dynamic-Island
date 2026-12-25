@@ -54,14 +54,17 @@ function setup(over = {}, opts = {}) {
     }),
     MediaEngineStore: makeStore("MediaEngineStore", {
       isSelfMute: () => d.mute,
-      isSelfDeaf: () => d.deaf
+      isSelfDeaf: () => d.deaf,
+      isVideoEnabled: () => !!d.video,
+      isScreenSharing: () => !!d.screenShare
     }),
     VoiceStateStore: makeStore("VoiceStateStore", opts.legacyVoiceStore
       ? {
           getVoiceState: (guildId, userId) => userId === "me" ? ({ mute: d.serverMute, deaf: d.serverDeaf }) : undefined
         }
       : {
-          getVoiceStateForUser: userId => userId === "me" ? ({ mute: d.serverMute, deaf: d.serverDeaf }) : undefined
+          getVoiceStateForUser: userId => userId === "me" ? ({ mute: d.serverMute, deaf: d.serverDeaf }) : undefined,
+          getVoiceStatesForChannel: id => id === "1" ? ({ me: {}, u2: {}, u3: {} }) : ({})
         }),
     UserStore: makeStore("UserStore", {
       getCurrentUser: () => ({ id: "me" }),
@@ -386,9 +389,39 @@ test("Settings-Komponente rendert vor und nach onLoad im Dark- und Light-Mode", 
     t.plugin.onLoad();
     const treeAfter = t.plugin.settings();
     assert.equal(treeAfter.type, "ScrollView");
-    // Alle 13 erwarteten Einstellungen sind als Default definiert
-    assert.equal(Object.keys(t.plugin._defaults).length, 14); // 13 Switches + token
+    // Alle 15 erwarteten Einstellungen sind als Default definiert (+ token)
+    assert.equal(Object.keys(t.plugin._defaults).length, 16);
   }
+});
+
+test("SPEAKING-Events, Teilnehmerzahl, Video & Screenshare werden übertragen", () => {
+  const t = setup({}, { state: { video: true, screenShare: true } });
+  t.plugin.onLoad();
+  const s = t.login();
+  const initial = s.sent.at(-1);
+  assert.equal(initial.memberCount, 3);
+  assert.equal(initial.guildName, "TestServer");
+  assert.equal(initial.video, true);
+  assert.equal(initial.screenShare, true);
+  assert.equal(initial.speaking, false);
+
+  t.dispatch("SPEAKING", { userId: "u2", speakingFlags: 1 });
+  const talking = s.sent.at(-1);
+  assert.equal(talking.speaking, true);
+  assert.equal(talking.selfSpeaking, false);
+  assert.deepEqual(talking.speakingNames, ["Alice"]);
+
+  t.dispatch("SPEAKING", { userId: "me", speakingFlags: 1 });
+  const both = s.sent.at(-1);
+  assert.equal(both.selfSpeaking, true);
+  assert.deepEqual(both.speakingNames, ["Du", "Alice"]);
+
+  t.dispatch("VOICE_STATE_UPDATES", { voiceStates: [{ userId: "u2", channelId: null }] });
+  const afterLeave = s.sent.at(-1);
+  assert.deepEqual(afterLeave.speakingNames, ["Du"]);
+
+  t.dispatch("SPEAKING", { userId: "me", speakingFlags: 0 });
+  assert.equal(s.sent.at(-1).speaking, false);
 });
 
 test("Entladen räumt sämtliche Listener, Timer und Socket sauber auf", () => {
