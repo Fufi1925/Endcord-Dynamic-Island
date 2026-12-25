@@ -6,89 +6,398 @@ import { createHmac, createHash } from "node:crypto";
 const code = readFileSync("plugin/index.js", "utf8");
 const mac = (k, m) => createHmac("sha256", k).update(m).digest("hex");
 
-function setup(over = {}) {
-  const sockets = [], listeners = new Set(), calls = [];
-  const d = { channel: "1", type: 2, mute: false, deaf: false };
-  const store = o => ({ ...o, addChangeListener: f => listeners.add(f), removeChangeListener: f => listeners.delete(f) });
-  const stores = {
-    SelectedChannelStore: store({ getVoiceChannelId: () => d.channel }),
-    ChannelStore: store({ getChannel: id => ({ id, type: d.type, name: "Lounge " + id }) }),
-    MediaEngineStore: store({ isSelfMute: () => d.mute, isSelfDeaf: () => d.deaf }),
-    VoiceStateStore: store({ getVoiceState: () => undefined }),
-    UserStore: store({ getCurrentUser: () => ({ id: "me" }), getUser: () => null })
+function setup(over = {}, opts = {}) {
+  const sockets = [];
+  const storeListeners = new Map();
+  const fluxHandlers = new Map();
+  const calls = [];
+  const logs = [];
+  const errors = [];
+  const timers = [];
+
+  const d = {
+    channel: "1",
+    type: 2,
+    name: "Lounge 1",
+    guildId: "g1",
+    guildName: "TestServer",
+    recipients: ["u2"],
+    mute: false,
+    deaf: false,
+    serverMute: false,
+    serverDeaf: false,
+    ...(opts.state || {})
   };
-  class WS {
-    sent = []; closed = false;
-    constructor(url) { this.url = url; sockets.push(this); }
-    send(x) { this.sent.push(JSON.parse(x)); }
-    close() { this.closed = true; }
-    push(o) { this.onmessage({ data: JSON.stringify(o) }); }
+
+  function makeStore(name, obj) {
+    const set = new Set();
+    storeListeners.set(name, set);
+    return {
+      ...obj,
+      addChangeListener: f => set.add(f),
+      removeChangeListener: f => set.delete(f)
+    };
   }
-  const storage = { token: "abc", ...over };
-  const vendetta = {
-    plugin: { storage }, logger: { log() {}, error() {} },
-    metro: {
-      findByStoreName: n => stores[n],
-      findByProps: (...p) => p[0] === "selectVoiceChannel"
-        ? { selectVoiceChannel: v => { calls.push("leave"); d.channel = v; } }
-        : { toggleSelfMute: () => { calls.push("mute"); d.mute = !d.mute; }, toggleSelfDeaf: () => { calls.push("deaf"); d.deaf = !d.deaf; } }
+
+  const stores = {
+    SelectedChannelStore: makeStore("SelectedChannelStore", {
+      getVoiceChannelId: () => d.channel
+    }),
+    ChannelStore: makeStore("ChannelStore", {
+      getChannel: id => id ? ({
+        id,
+        type: d.type,
+        name: d.name,
+        guild_id: d.type === 1 || d.type === 3 ? null : d.guildId,
+        recipients: d.type === 1 || d.type === 3 ? d.recipients : undefined
+      }) : null
+    }),
+    MediaEngineStore: makeStore("MediaEngineStore", {
+      isSelfMute: () => d.mute,
+      isSelfDeaf: () => d.deaf
+    }),
+    VoiceStateStore: makeStore("VoiceStateStore", opts.legacyVoiceStore
+      ? {
+          getVoiceState: (guildId, userId) => userId === "me" ? ({ mute: d.serverMute, deaf: d.serverDeaf }) : undefined
+        }
+      : {
+          getVoiceStateForUser: userId => userId === "me" ? ({ mute: d.serverMute, deaf: d.serverDeaf }) : undefined
+        }),
+    UserStore: makeStore("UserStore", {
+      getCurrentUser: () => ({ id: "me" }),
+      getUser: id => id === "u2" ? ({ id: "u2", globalName: "Alice", username: "alice" }) : null
+    }),
+    GuildStore: makeStore("GuildStore", {
+      getGuild: id => id === "g1" ? ({ id: "g1", name: d.guildName }) : null
+    })
+  };
+
+  if (opts.missingStore) delete stores[opts.missingStore];
+
+  const FluxDispatcher = {
+    subscribe: (event, fn) => {
+      if (!fluxHandlers.has(event)) fluxHandlers.set(event, new Set());
+      fluxHandlers.get(event).add(fn);
+    },
+    unsubscribe: (event, fn) => {
+      fluxHandlers.get(event)?.delete(fn);
     }
   };
-  const plugin = new Function("vendetta", "WebSocket", "return " + code)(vendetta, WS);
-  const change = () => listeners.forEach(f => f());
-  const login = () => {
+
+  class WS {
+    sent = [];
+    closed = false;
+    constructor(url) {
+      this.url = url;
+      sockets.push(this);
+    }
+    send(x) { this.sent.push(JSON.parse(x)); }
+    close() {
+      this.closed = true;
+      this.onclose?.({ code: 1000, reason: "" });
+    }
+    push(o) { this.onmessage({ data: JSON.stringify(o) }); }
+  }
+
+  const fakeSetTimeout = (fn, ms) => {
+    const id = timers.length + 1;
+    timers.push({ id, fn, ms, cleared: false });
+    return id;
+  };
+  const fakeClearTimeout = id => {
+    const t = timers.find(x => x.id === id);
+    if (t) t.cleared = true;
+  };
+
+  const storage = { token: "abc", ...over };
+  const colorScheme = opts.colorScheme || "dark";
+  const vendetta = {
+    plugin: { storage },
+    logger: {
+      log: (...args) => logs.push(args),
+      error: (...args) => errors.push(args)
+    },
+    storage: {
+      useProxy: () => {}
+    },
+    metro: {
+      findByStoreName: n => stores[n],
+      findByProps: (...p) => {
+        if (p[0] === "selectVoiceChannel") {
+          return opts.noDisconnect
+            ? { selectVoiceChannel: v => { calls.push(["selectVoiceChannel", v]); d.channel = v; } }
+            : {
+                selectVoiceChannel: v => { calls.push(["selectVoiceChannel", v]); d.channel = v; },
+                disconnect: () => { calls.push(["disconnect"]); d.channel = null; }
+              };
+        }
+        return {
+          toggleSelfMute: () => { calls.push(["mute"]); d.mute = !d.mute; },
+          toggleSelfDeaf: () => { calls.push(["deaf"]); d.deaf = !d.deaf; }
+        };
+      },
+      common: {
+        FluxDispatcher: opts.noFlux ? undefined : FluxDispatcher,
+        React: {
+          createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
+          useState: init => [init, () => {}],
+          useEffect: fn => fn()
+        },
+        ReactNative: {
+          Appearance: { getColorScheme: () => colorScheme },
+          ScrollView: "ScrollView",
+          View: "View",
+          Text: "Text",
+          TextInput: "TextInput",
+          Switch: "Switch",
+          Pressable: "Pressable"
+        }
+      }
+    }
+  };
+
+  const plugin = new Function("vendetta", "WebSocket", "setTimeout", "clearTimeout", "return " + code)(
+    vendetta,
+    opts.WS || WS,
+    fakeSetTimeout,
+    fakeClearTimeout
+  );
+
+  const changeStore = name => storeListeners.get(name)?.forEach(f => f());
+  const dispatch = (event, payload) => fluxHandlers.get(event)?.forEach(f => f(payload));
+  const login = (token = "abc") => {
     const s = sockets.at(-1);
     s.push({ t: "challenge", n: "srv" });
     const auth = s.sent[0];
-    assert.equal(auth.mac, mac("abc", "client:srv:" + auth.n));
-    s.push({ t: "ok", mac: mac("abc", "server:" + auth.n + ":srv") });
+    assert.equal(auth.mac, mac(token, "client:srv:" + auth.n));
+    s.push({ t: "ok", mac: mac(token, "server:" + auth.n + ":srv") });
     return s;
   };
-  return { plugin, sockets, listeners, calls, d, change, login, storage };
+  const totalListeners = () => {
+    let total = 0;
+    for (const s of storeListeners.values()) total += s.size;
+    for (const s of fluxHandlers.values()) total += s.size;
+    return total;
+  };
+
+  return {
+    plugin, sockets, storeListeners, fluxHandlers, calls, logs, errors, timers,
+    d, changeStore, dispatch, login, storage, totalListeners
+  };
 }
 
-test("HMAC entspricht Node", () => {
+test("HMAC-SHA256 entspricht Node crypto inkl. UTF-8 und langen Schlüsseln", () => {
   const { plugin } = setup();
-  for (const [k, m] of [["abc", ""], ["k", "äöü €"], ["x".repeat(100), "y".repeat(200)]])
+  for (const [k, m] of [["abc", ""], ["k", "äöü €"], ["x".repeat(100), "y".repeat(200)]]) {
     assert.equal(plugin._hmac(k, m), mac(k, m));
+  }
+  assert.equal(plugin._safeEqual("abcd", "abcd"), true);
+  assert.equal(plugin._safeEqual("abcd", "abce"), false);
+  assert.equal(plugin._safeEqual("abc", "abcd"), false);
 });
-test("Manifest-Hash passt", () => {
-  const m = JSON.parse(readFileSync("plugin/manifest.json"));
+
+test("Manifest ist vollständig und Hash stimmt überein", () => {
+  const m = JSON.parse(readFileSync("plugin/manifest.json", "utf8"));
+  assert.equal(m.main, "index.js");
+  assert.ok(m.name && m.description && m.authors?.length >= 1);
+  assert.match(m.version, /^\d+\.\d+\.\d+$/);
   assert.equal(m.hash, createHash("sha256").update(code).digest("hex"));
 });
-test("Call erkannt, Status gesendet, Channel-Wechsel", () => {
-  const t = setup(); t.plugin.onLoad(); const s = t.login();
-  assert.equal(s.sent.at(-1).title, "Lounge 1");
-  t.d.channel = "2"; t.change();
-  assert.equal(s.sent.at(-1).channelId, "2");
+
+test("Plugin nutzt ausschließlich 127.0.0.1 und enthält keine pluginScan-Risiken", () => {
+  assert.ok(code.includes('ws://127.0.0.1:" + PORT'));
+  assert.doesNotMatch(code, /\bgetToken\b/);
+  assert.doesNotMatch(code, /\b(?:NativeFileModule|RTNFileManager|DCDFileManager)\b/);
+  assert.doesNotMatch(code, /\b(?:nativeModuleProxy|__turboModuleProxy)\b/);
+  assert.doesNotMatch(code, /\beval\s*\(/);
 });
-test("Kein doppeltes Senden", () => {
-  const t = setup(); t.plugin.onLoad(); const s = t.login();
-  const n = s.sent.length; t.change(); t.change();
-  assert.equal(s.sent.length, n); assert.equal(t.sockets.length, 1);
+
+test("Call erkannt, Status mit Servername gesendet, Channel-Wechsel setzt Timer zurück", async () => {
+  const t = setup();
+  t.plugin.onLoad();
+  const s = t.login();
+  const first = s.sent.at(-1);
+  assert.equal(first.inCall, true);
+  assert.equal(first.title, "Lounge 1 · TestServer");
+  assert.equal(first.kind, "guild");
+  assert.equal(first.muted, false);
+  assert.equal(first.deafened, false);
+  assert.ok(first.startedAt > 0);
+
+  await new Promise(r => setTimeout(r, 10));
+  t.d.channel = "2";
+  t.d.name = "Gaming";
+  t.dispatch("VOICE_CHANNEL_SELECT", { channelId: "2" });
+  const second = s.sent.at(-1);
+  assert.equal(second.channelId, "2");
+  assert.equal(second.title, "Gaming · TestServer");
+  assert.ok(second.startedAt >= first.startedAt);
 });
-test("Befehle sind idempotent und an den Channel gebunden", () => {
-  const t = setup(); t.plugin.onLoad(); const s = t.login();
+
+test("Event-Listener lauschen nicht unnötig auf UserStore/ChannelStore/VoiceStateStore", () => {
+  const t = setup();
+  t.plugin.onLoad();
+  assert.equal(t.storeListeners.get("SelectedChannelStore").size, 1);
+  assert.equal(t.storeListeners.get("MediaEngineStore").size, 1);
+  assert.equal(t.storeListeners.get("UserStore").size, 0);
+  assert.equal(t.storeListeners.get("ChannelStore").size, 0);
+  assert.equal(t.storeListeners.get("VoiceStateStore").size, 0);
+  assert.ok(t.fluxHandlers.get("VOICE_CHANNEL_SELECT").size === 1);
+  assert.ok(t.fluxHandlers.get("VOICE_STATE_UPDATES").size === 1);
+});
+
+test("Ignoriert fremde VOICE_STATE_UPDATES und reagiert auf eigene Server-Mute-Änderung", () => {
+  const t = setup();
+  t.plugin.onLoad();
+  const s = t.login();
+  const countBefore = s.sent.length;
+
+  t.dispatch("VOICE_STATE_UPDATES", { voiceStates: [{ userId: "someone-else", channelId: "other" }] });
+  assert.equal(s.sent.length, countBefore);
+
+  t.d.serverMute = true;
+  t.dispatch("VOICE_STATE_UPDATES", { voiceStates: [{ userId: "me", channelId: "1" }] });
+  assert.equal(s.sent.at(-1).muted, true);
+  assert.equal(s.sent.at(-1).serverMuted, true);
+  assert.equal(s.sent.at(-1).selfMuted, false);
+});
+
+test("Unterstützt älteres VoiceStateStore.getVoiceState als Fallback", () => {
+  const t = setup({}, { legacyVoiceStore: true, state: { serverMute: true } });
+  t.plugin.onLoad();
+  const s = t.login();
+  assert.equal(s.sent.at(-1).serverMuted, true);
+  assert.equal(s.sent.at(-1).muted, true);
+});
+
+test("Kein doppeltes Senden bei unverändertem Status", () => {
+  const t = setup();
+  t.plugin.onLoad();
+  const s = t.login();
+  const n = s.sent.length;
+  t.changeStore("MediaEngineStore");
+  t.changeStore("SelectedChannelStore");
+  assert.equal(s.sent.length, n);
+  assert.equal(t.sockets.length, 1);
+});
+
+test("Befehle sind idempotent, kanalgebunden und nutzen disconnect()", () => {
+  const t = setup();
+  t.plugin.onLoad();
+  const s = t.login();
   s.push({ t: "cmd", action: "mute", value: true, channelId: "1" });
   s.push({ t: "cmd", action: "mute", value: true, channelId: "1" });
   s.push({ t: "cmd", action: "mute", value: false, channelId: "alt" });
   s.push({ t: "cmd", action: "deafen", value: true, channelId: "1" });
-  assert.deepEqual(t.calls, ["mute", "deaf"]);
+  s.push({ t: "cmd", action: "unknown", value: true, channelId: "1" });
+  assert.deepEqual(t.calls, [["mute"], ["deaf"]]);
+
   s.push({ t: "cmd", action: "leave", channelId: "1" });
-  assert.equal(s.sent.at(-1).inCall, false); assert.equal(s.closed, true);
+  assert.deepEqual(t.calls.at(-1), ["disconnect"]);
+  assert.equal(s.sent.at(-1).inCall, false);
+  assert.equal(s.closed, true);
 });
-test("Falscher Server-Beweis: keine Befehle", () => {
-  const t = setup(); t.plugin.onLoad(); const s = t.sockets[0];
-  s.push({ t: "challenge", n: "srv" }); s.push({ t: "ok", mac: "falsch" });
+
+test("Fallback auf selectVoiceChannel(null), wenn disconnect() fehlt", () => {
+  const t = setup({}, { noDisconnect: true });
+  t.plugin.onLoad();
+  const s = t.login();
   s.push({ t: "cmd", action: "leave", channelId: "1" });
-  assert.deepEqual(t.calls, []); assert.equal(s.closed, true);
+  assert.deepEqual(t.calls.at(-1), ["selectVoiceChannel", null]);
+  assert.equal(s.closed, true);
 });
-test("Filter für private Anrufe", () => {
-  const t = setup({ dm: false }); t.d.type = 1; t.plugin.onLoad();
+
+test("Falscher Server-Beweis: Verbindung geschlossen, keine Befehle ausgeführt", () => {
+  const t = setup();
+  t.plugin.onLoad();
+  const s = t.sockets[0];
+  s.push({ t: "challenge", n: "srv" });
+  s.push({ t: "ok", mac: "falsch" });
+  s.push({ t: "cmd", action: "leave", channelId: "1" });
+  assert.deepEqual(t.calls, []);
+  assert.equal(s.closed, true);
+  assert.match(t.plugin._getStatus(), /stimmt nicht überein/);
+});
+
+test("Filter für Server-Voice, DM-Anruf, Gruppenanruf und channelName", () => {
+  const dmOff = setup({ dm: false }, { state: { type: 1, name: "" } });
+  dmOff.plugin.onLoad();
+  assert.equal(dmOff.sockets.length, 0);
+
+  const dmOn = setup({ dm: true }, { state: { type: 1, name: "" } });
+  dmOn.plugin.onLoad();
+  const sDm = dmOn.login();
+  assert.equal(sDm.sent.at(-1).kind, "dm");
+  assert.equal(sDm.sent.at(-1).title, "Alice");
+
+  const grpAnon = setup({ group: true, channelName: false }, { state: { type: 3, name: "Crew" } });
+  grpAnon.plugin.onLoad();
+  const sGrp = grpAnon.login();
+  assert.equal(sGrp.sent.at(-1).kind, "group");
+  assert.equal(sGrp.sent.at(-1).title, "Gruppenanruf");
+
+  const guildOff = setup({ guild: false }, { state: { type: 13, name: "Stage" } });
+  guildOff.plugin.onLoad();
+  assert.equal(guildOff.sockets.length, 0);
+});
+
+test("Exponentieller Reconnect-Backoff bei Verbindungsabbruch", () => {
+  const t = setup();
+  t.plugin.onLoad();
+  assert.equal(t.sockets.length, 1);
+  t.sockets[0].close();
+  assert.equal(t.timers.at(-1).ms, 500);
+  t.timers.at(-1).fn();
+  assert.equal(t.sockets.length, 2);
+  t.sockets[1].close();
+  assert.equal(t.timers.at(-1).ms, 1000);
+});
+
+test("Ohne Kopplungscode wird keine Verbindung geöffnet", () => {
+  const t = setup({ token: "   " });
+  t.plugin.onLoad();
   assert.equal(t.sockets.length, 0);
+  assert.equal(t.plugin._getStatus(), "Kopplungscode fehlt");
 });
-test("Entladen räumt auf", () => {
-  const t = setup(); t.plugin.onLoad(); const s = t.login();
+
+test("Fehlerhafte Umgebung (fehlendes Modul) stürzt nicht ab", () => {
+  const t = setup({}, { missingStore: "MediaEngineStore" });
+  t.plugin.onLoad();
+  assert.match(t.plugin._getStatus(), /Nicht kompatibel: fehlt: media/);
+  assert.equal(t.errors.length, 1);
+  assert.equal(t.totalListeners(), 0);
+});
+
+test("Debug-Modus loggt nur wenn aktiviert", () => {
+  const quiet = setup({ debug: false });
+  quiet.plugin.onLoad();
+  assert.equal(quiet.logs.length, 0);
+
+  const loud = setup({ debug: true });
+  loud.plugin.onLoad();
+  assert.ok(loud.logs.length > 0);
+});
+
+test("Settings-Komponente rendert vor und nach onLoad im Dark- und Light-Mode", () => {
+  for (const scheme of ["dark", "light"]) {
+    const t = setup({}, { colorScheme: scheme });
+    const treeBefore = t.plugin.settings();
+    assert.equal(treeBefore.type, "ScrollView");
+    t.plugin.onLoad();
+    const treeAfter = t.plugin.settings();
+    assert.equal(treeAfter.type, "ScrollView");
+    // Alle 13 erwarteten Einstellungen sind als Default definiert
+    assert.equal(Object.keys(t.plugin._defaults).length, 14); // 13 Switches + token
+  }
+});
+
+test("Entladen räumt sämtliche Listener, Timer und Socket sauber auf", () => {
+  const t = setup();
+  t.plugin.onLoad();
+  const s = t.login();
   t.plugin.onUnload();
-  assert.equal(t.listeners.size, 0); assert.equal(s.closed, true); assert.equal(s.sent.at(-1).inCall, false);
+  assert.equal(t.totalListeners(), 0);
+  assert.equal(s.closed, true);
+  assert.equal(s.sent.at(-1).inCall, false);
+  assert.equal(t.plugin._getStatus(), "Beendet");
 });

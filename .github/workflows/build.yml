@@ -13,17 +13,47 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: node --test test/*.test.mjs
+        with:
+          node-version: 22
+      - name: Check plugin manifest
+        run: node scripts/manifest.mjs --check
+      - name: Validate plugin & security scan
+        run: node scripts/validate.mjs
+      - name: Run plugin tests
+        run: node --test test/*.test.mjs
+      - name: Package plugin archive
+        run: |
+          VERSION=$(node -p "JSON.parse(require('fs').readFileSync('plugin/manifest.json','utf8')).version")
+          mkdir -p dist
+          cp -r plugin dist/plugin
+          (cd dist && zip -r "Endcord-Voice-Island-${VERSION}-plugin.zip" plugin)
+          echo "PLUGIN_VERSION=${VERSION}" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
+        with:
+          distribution: temurin
+          java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: "8.11.1" }
-      - run: gradle -p companion testDebugUnitTest assembleDebug
-      - uses: actions/upload-artifact@v4
+        with:
+          gradle-version: "8.11.1"
+      - name: Build and test Android companion app
+        run: gradle -p companion testDebugUnitTest assembleDebug
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
         with:
           name: voice-island-apk
           path: companion/app/build/outputs/apk/debug/app-debug.apk
-      - if: startsWith(github.ref, 'refs/tags/v')
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "$GITHUB_REF_NAME" companion/app/build/outputs/apk/debug/app-debug.apk --prerelease --generate-notes
+      - name: Upload plugin artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: voice-island-plugin
+          path: dist/Endcord-Voice-Island-*.zip
+      - name: Create GitHub Release for tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: "${{ github.token }}"
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            companion/app/build/outputs/apk/debug/app-debug.apk \
+            "dist/Endcord-Voice-Island-${PLUGIN_VERSION}-plugin.zip" \
+            --title "Endcord Voice Island $GITHUB_REF_NAME" \
+            --generate-notes
