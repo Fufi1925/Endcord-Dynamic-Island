@@ -115,8 +115,8 @@ class VoiceLiveNotificationTest {
 
     @Test
     fun formatsJoinAndLeaveCallEventBannersWithTtl() {
-        val joinEvent = VoiceIslandSpec.CallEvent(type = "join", name = "Mia", atMs = 10_000L)
-        val leaveEvent = VoiceIslandSpec.CallEvent(type = "leave", name = "Jonas", atMs = 10_000L)
+        val joinEvent = VoiceIslandSpec.CallEvent(type = "join", name = "Mia", at = 10_000L)
+        val leaveEvent = VoiceIslandSpec.CallEvent(type = "leave", name = "Jonas", at = 10_000L)
 
         assertEquals("Mia beigetreten", VoiceIslandSpec.formatCallEventBanner(joinEvent, nowMs = 12_000L))
         assertEquals("Jonas verlassen", VoiceIslandSpec.formatCallEventBanner(leaveEvent, nowMs = 12_000L))
