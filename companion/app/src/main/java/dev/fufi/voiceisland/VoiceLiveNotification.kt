@@ -82,11 +82,11 @@ class VoiceLiveNotification(private val context: Context) {
     }
 
     /**
-     * Rendert die 5-Band-Wellenform als echtes farbiges Bitmap (kein monochromes smallIcon):
-     * - Niemand spricht: ruhige WEISSE gerade Linie (#FFFFFF)
-     * - Jemand spricht: dynamische GRÜNE 5-Band-Waveform (#34C759) exakt nach `waveLevels`
+     * Rendert die echte Apple-Style 6-Pillen-Wellenform als farbiges Bitmap:
+     * - Niemand spricht: 6 ganz feine, ruhige WEISSE Mini-Pillen (#FFFFFF)
+     * - Jemand spricht: 6 grüne (#34C759) Pillen exakt nach `waveLevels`
      * - Full-Mute: sanftes Rot (#FF6B7A)
-     * - Stumm (niemand spricht): dezentes Grau (#9CA3AF)
+     * - Stumm (Ruhe): dezentes Grau (#9CA3AF)
      */
     private fun drawWaveformBitmap(
         speaking: Boolean,
@@ -116,23 +116,23 @@ class VoiceLiveNotification(private val context: Context) {
         }
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = barColor
-            strokeWidth = 7f
+            strokeWidth = 6.5f
             strokeCap = Paint.Cap.ROUND
             style = Paint.Style.STROKE
         }
 
         val midY = size / 2f
-        if (isActiveWave) {
-            val xs = floatArrayOf(20f, 34f, 48f, 62f, 76f)
-            val maxHalf = 30f
-            for (i in xs.indices) {
-                val lvl = waveLevels.getOrNull(i)?.coerceIn(0f, 1f) ?: 0.25f
-                val halfHeight = (4f + maxHalf * lvl).coerceAtMost(maxHalf)
-                canvas.drawLine(xs[i], midY - halfHeight, xs[i], midY + halfHeight, paint)
+        val xs = floatArrayOf(17f, 29.4f, 41.8f, 54.2f, 66.6f, 79f)
+        val maxHalf = 28f
+        for (i in xs.indices) {
+            val halfHeight = if (isActiveWave) {
+                val lvl = waveLevels.getOrNull(i)?.coerceIn(0f, 1f) ?: 0.2f
+                (3.5f + maxHalf * lvl).coerceAtMost(maxHalf)
+            } else {
+                // Apple-Style Ruhe: 6 feine gleichmäßige Punkte / Mini-Pillen
+                2.6f
             }
-        } else {
-            // Ruhige gerade Linie (weiß im aktiven Call ohne Sprache)
-            canvas.drawLine(18f, midY, size - 18f, midY, paint)
+            canvas.drawLine(xs[i], midY - halfHeight, xs[i], midY + halfHeight, paint)
         }
         return bmp
     }

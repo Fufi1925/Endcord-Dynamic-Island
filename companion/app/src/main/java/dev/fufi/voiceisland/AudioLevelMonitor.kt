@@ -8,11 +8,11 @@ import kotlin.math.hypot
 import kotlin.math.min
 
 /**
- * Optionale lokale 5-Band-FFT-Auswertung über android.media.audiofx.Visualizer(0)
+ * Optionale lokale 6-Band-FFT-Auswertung über android.media.audiofx.Visualizer(0)
  * (Ausgabe-Mix, z. B. fremde Stimmen im Call).
  *
  * Datenschutz: Es wird NICHTS aufgenommen, gespeichert oder gesendet.
- * Es werden ausschließlich 5 geglättete Frequenz-Pegel (0f..1f) im RAM berechnet.
+ * Es werden ausschließlich 6 geglättete Frequenz-Pegel (0f..1f) im RAM berechnet.
  */
 class AudioLevelMonitor(private val context: Context) {
     private var visualizer: Visualizer? = null
@@ -22,14 +22,14 @@ class AudioLevelMonitor(private val context: Context) {
         private set
 
     @Volatile
-    var lastLevels: FloatArray = FloatArray(5)
+    var lastLevels: FloatArray = FloatArray(6)
         private set
 
     @Volatile
     var hasSignal: Boolean = false
         private set
 
-    private val smoothed = FloatArray(5)
+    private val smoothed = FloatArray(6)
 
     fun hasPermission(): Boolean =
         context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -58,7 +58,7 @@ class AudioLevelMonitor(private val context: Context) {
                             processFft(fft)
                         }
                     },
-                    Visualizer.getMaxCaptureRate() / 2,
+                    Visualizer.getMaxCaptureRate(),
                     false,
                     true
                 )
@@ -74,18 +74,19 @@ class AudioLevelMonitor(private val context: Context) {
     }
 
     private fun processFft(fft: ByteArray) {
-        // 5 logarithmisch angelehnte Frequenzbänder (Bass → Tiefmitten → Mitten → Hochmitten → Höhen)
+        // 6 logarithmisch angelehnte Frequenzbänder (Bass → Höhen) für Apple-6-Pillen-Waveform
         val bins = fft.size / 2
         val bandRanges = arrayOf(
-            1..min(3, bins - 1),
-            min(4, bins - 1)..min(8, bins - 1),
-            min(9, bins - 1)..min(16, bins - 1),
-            min(17, bins - 1)..min(30, bins - 1),
-            min(31, bins - 1)..min(56, bins - 1)
+            1..min(2, bins - 1),
+            min(3, bins - 1)..min(5, bins - 1),
+            min(6, bins - 1)..min(10, bins - 1),
+            min(11, bins - 1)..min(18, bins - 1),
+            min(19, bins - 1)..min(32, bins - 1),
+            min(33, bins - 1)..min(56, bins - 1)
         )
         var maxBand = 0f
-        val next = FloatArray(5)
-        for (band in 0 until 5) {
+        val next = FloatArray(6)
+        for (band in 0 until 6) {
             val r = bandRanges[band]
             var sum = 0f
             var count = 0
@@ -93,20 +94,19 @@ class AudioLevelMonitor(private val context: Context) {
                 val reIdx = k * 2
                 val imIdx = reIdx + 1
                 if (imIdx >= fft.size) break
-                val mag = hypot(fft[reIdx].toDouble(), fft[imIdx].toDouble()).toFloat() / 90f
+                val mag = hypot(fft[reIdx].toDouble(), fft[imIdx].toDouble()).toFloat() / 82f
                 sum += mag
                 count++
             }
             val raw = if (count > 0) (sum / count).coerceIn(0f, 1f) else 0f
-            // Sanftes Attack/Release für flüssige Apple-ähnliche Bewegung
             val prev = smoothed[band]
-            val coeff = if (raw > prev) 0.58f else 0.24f
+            val coeff = if (raw > prev) 0.65f else 0.28f
             val valSmooth = prev + (raw - prev) * coeff
             smoothed[band] = if (valSmooth < 0.03f) 0f else valSmooth
             next[band] = smoothed[band]
             if (next[band] > maxBand) maxBand = next[band]
         }
-        hasSignal = maxBand > 0.08f
+        hasSignal = maxBand > 0.07f
         lastLevels = next
     }
 
@@ -119,6 +119,6 @@ class AudioLevelMonitor(private val context: Context) {
         isActive = false
         hasSignal = false
         smoothed.fill(0f)
-        lastLevels = FloatArray(5)
+        lastLevels = FloatArray(6)
     }
 }

@@ -18,12 +18,19 @@ object VoiceIslandSpec {
     data class CallMember(
         val id: String,
         val name: String,
+        val avatarUrl: String = "",
         val muted: Boolean = false,
         val deafened: Boolean = false,
         val speaking: Boolean = false,
         val video: Boolean = false,
         val screenShare: Boolean = false,
         val isMe: Boolean = false
+    )
+
+    data class CallEvent(
+        val type: String,
+        val name: String,
+        val at: Long
     )
 
     data class CallState(
@@ -43,6 +50,7 @@ object VoiceIslandSpec {
         val speakingNames: List<String> = emptyList(),
         val memberCount: Int = 0,
         val members: List<CallMember> = emptyList(),
+        val lastEvent: CallEvent? = null,
         val video: Boolean = false,
         val screenShare: Boolean = false,
         val startedAt: Long = 0L,
@@ -138,24 +146,33 @@ object VoiceIslandSpec {
         else -> "Voice"
     }
 
+    fun formatCallEventBanner(event: CallEvent?, nowMs: Long, ttlMs: Long = 4500L): String? {
+        if (event == null || event.name.isBlank()) return null
+        if (event.at <= 0L || nowMs - event.at > ttlMs) return null
+        return when (event.type) {
+            "join" -> "${event.name} beigetreten"
+            "leave" -> "${event.name} verlassen"
+            else -> null
+        }
+    }
+
     /**
-     * Erzeugt 5 organisch bewegte Frequenz-Pegel (0f..1f) als Fallback,
-     * wenn kein echter FFT-Zugriff verfügbar ist — deutlich lebendiger als 2 starre Zustände.
+     * Erzeugt 6 organisch bewegte Apple-Style Frequenz-Pegel (0f..1f) als Fallback,
+     * wenn kein echter FFT-Zugriff verfügbar ist — flüssige Glockenkurve mit Silben-Hüllkurve.
      */
     fun synthesizeSpeechBands(
         timeSec: Double,
         speakerCount: Int = 1,
         fullMuted: Boolean = false
     ): List<Float> {
-        if (fullMuted || speakerCount <= 0) return listOf(0f, 0f, 0f, 0f, 0f)
+        if (fullMuted || speakerCount <= 0) return listOf(0f, 0f, 0f, 0f, 0f, 0f)
         val spread = 0.85 + 0.15 * speakerCount.coerceAtMost(3)
-        // Modulierte Sprech-Hüllkurve (Silben & kurze Atempausen statt konstanter Sinus)
-        val envelope = (0.35 + 0.65 * abs(sin(timeSec * 3.1 + 0.4)) * (0.65 + 0.35 * sin(timeSec * 1.3))).coerceIn(0.18, 1.0)
-        val freqs = doubleArrayOf(6.2, 8.7, 11.4, 14.1, 16.8)
-        val weights = doubleArrayOf(0.68, 0.92, 1.0, 0.84, 0.62)
-        return List(5) { idx ->
-            val raw = abs(sin(timeSec * freqs[idx] + idx * 1.35)) * 0.65 +
-                abs(sin(timeSec * (freqs[idx] * 0.47) + idx * 2.1)) * 0.35
+        val envelope = (0.38 + 0.62 * abs(sin(timeSec * 3.4 + 0.3)) * (0.68 + 0.32 * sin(timeSec * 1.45))).coerceIn(0.20, 1.0)
+        val freqs = doubleArrayOf(5.8, 7.9, 10.6, 12.9, 15.2, 17.6)
+        val weights = doubleArrayOf(0.56, 0.84, 1.0, 0.96, 0.78, 0.52)
+        return List(6) { idx ->
+            val raw = abs(sin(timeSec * freqs[idx] + idx * 1.15)) * 0.62 +
+                abs(sin(timeSec * (freqs[idx] * 0.52) + idx * 2.05)) * 0.38
             (raw * weights[idx] * envelope * spread).toFloat().coerceIn(0.10f, 1.0f)
         }
     }
@@ -175,14 +192,15 @@ object VoiceIslandSpec {
         val nextMute = !state.selfMuted
         val nextDeaf = !state.selfDeafened
         val activeSpeaking = state.showSpeakingIndicator && state.speaking && !state.deafened
+        val eventBanner = formatCallEventBanner(state.lastEvent, nowMs)
 
         return NotificationSpec(
             channelId = state.channelId,
             title = cleanTitle,
-            contentText = formatMicStatus(state),
+            contentText = eventBanner ?: formatMicStatus(state),
             expandedText = formatExpandedText(state),
             subText = formatSubText(state),
-            shortCriticalText = formatShortCriticalText(state),
+            shortCriticalText = eventBanner ?: formatShortCriticalText(state),
             speaking = activeSpeaking,
             muted = state.muted,
             fullMuted = state.deafened,

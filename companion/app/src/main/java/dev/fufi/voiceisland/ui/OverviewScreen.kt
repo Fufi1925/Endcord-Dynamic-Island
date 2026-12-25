@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,10 +41,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,7 +56,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -63,12 +68,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.fufi.voiceisland.AvatarLoader
 import dev.fufi.voiceisland.CallService
 import dev.fufi.voiceisland.R
 import dev.fufi.voiceisland.VoiceIslandSpec
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 
 @Composable
 fun OverviewScreen(
@@ -81,6 +89,7 @@ fun OverviewScreen(
     onStopService: () -> Unit,
     onStartTestCall: () -> Unit,
     onToggleTestSpeak: () -> Unit,
+    onTriggerTestEvent: () -> Unit,
     onStopTestCall: () -> Unit,
     onToggleMute: () -> Unit,
     onToggleDeafen: () -> Unit,
@@ -214,15 +223,29 @@ fun OverviewScreen(
 
         if (snapshot.isTesting) {
             Spacer(modifier = Modifier.height(ViSpacing.md))
-            GlassSecondaryButton(
-                text = stringResource(
-                    if (snapshot.speaking) R.string.overview_test_speak_off else R.string.overview_test_speak_on
-                ),
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onToggleTestSpeak()
-                }
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(ViSpacing.sm)
+            ) {
+                GlassSecondaryButton(
+                    text = stringResource(
+                        if (snapshot.speaking) R.string.overview_test_speak_off else R.string.overview_test_speak_on
+                    ),
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onToggleTestSpeak()
+                    }
+                )
+                GlassSecondaryButton(
+                    text = stringResource(R.string.overview_test_event),
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onTriggerTestEvent()
+                    }
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(ViSpacing.lg))
@@ -415,11 +438,11 @@ private fun PermissionBanner(
 }
 
 /**
- * Apple-Style 5-Band-Sprechlinie:
- * - Niemand spricht: ruhige WEISSE gerade Linie (#FFFFFF)
- * - Jemand spricht: dynamische GRÜNE 5-Band-Waveform (#34C759) exakt nach `waveLevels`
- *   (echte FFT-Tonhöhe bei aktiviertem Audio-FFT, sonst organische 5-Band-Welle)
- * - Stumm (niemand spricht): dezentes Grau (#9CA3AF)
+ * Apple-Style 6-Pillen-Wellenform mit echten 60 FPS (Choreographer withFrameNanos):
+ * - Niemand spricht: 6 ganz feine, ruhige WEISSE Mini-Pillen (#FFFFFF)
+ * - Jemand spricht: 6 flüssige GRÜNE Pillen (#34C759) — nutzt echte FFT-Pegel wenn aktiv,
+ *   sonst butterweiche 60-FPS-Synthese mit organischer Glockenkurve
+ * - Stumm (Ruhe): dezentes Grau (#9CA3AF)
  * - Full-Mute: sanftes Rot (#FF6B7A)
  */
 @Composable
@@ -428,6 +451,7 @@ fun VoiceWaveform(
     muted: Boolean,
     fullMuted: Boolean,
     waveLevels: List<Float>,
+    usingRealFft: Boolean,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalVoiceIslandColors.current
@@ -440,68 +464,53 @@ fun VoiceWaveform(
             muted -> Color(0xFF9CA3AF)
             else -> Color(0xFFFFFFFF)
         },
-        animationSpec = tween(durationMillis = if (animationsEnabled) 180 else 0),
+        animationSpec = tween(durationMillis = if (animationsEnabled) 160 else 0),
         label = "waveform-color"
     )
 
-    // Jeder der 5 Frequenzbalken interpoliert flüssig zwischen Pegeln (kein starres Umschalten)
-    val b0 by animateFloatAsState(
-        targetValue = if (isActiveWave) waveLevels.getOrNull(0)?.coerceIn(0f, 1f) ?: 0f else 0f,
-        animationSpec = tween(durationMillis = if (animationsEnabled) 95 else 0),
-        label = "wave-b0"
-    )
-    val b1 by animateFloatAsState(
-        targetValue = if (isActiveWave) waveLevels.getOrNull(1)?.coerceIn(0f, 1f) ?: 0f else 0f,
-        animationSpec = tween(durationMillis = if (animationsEnabled) 95 else 0),
-        label = "wave-b1"
-    )
-    val b2 by animateFloatAsState(
-        targetValue = if (isActiveWave) waveLevels.getOrNull(2)?.coerceIn(0f, 1f) ?: 0f else 0f,
-        animationSpec = tween(durationMillis = if (animationsEnabled) 95 else 0),
-        label = "wave-b2"
-    )
-    val b3 by animateFloatAsState(
-        targetValue = if (isActiveWave) waveLevels.getOrNull(3)?.coerceIn(0f, 1f) ?: 0f else 0f,
-        animationSpec = tween(durationMillis = if (animationsEnabled) 95 else 0),
-        label = "wave-b3"
-    )
-    val b4 by animateFloatAsState(
-        targetValue = if (isActiveWave) waveLevels.getOrNull(4)?.coerceIn(0f, 1f) ?: 0f else 0f,
-        animationSpec = tween(durationMillis = if (animationsEnabled) 95 else 0),
-        label = "wave-b4"
-    )
+    var frameTimeSec by remember { mutableDoubleStateOf(0.0) }
+    LaunchedEffect(isActiveWave, usingRealFft, animationsEnabled) {
+        if (!isActiveWave || !animationsEnabled) {
+            frameTimeSec = 0.0
+            return@LaunchedEffect
+        }
+        val startNanos = System.nanoTime()
+        while (true) {
+            withFrameNanos { now ->
+                frameTimeSec = (now - startNanos) / 1_000_000_000.0
+            }
+        }
+    }
 
-    val bars = floatArrayOf(b0, b1, b2, b3, b4)
+    val targetLevels = when {
+        !isActiveWave -> listOf(0f, 0f, 0f, 0f, 0f, 0f)
+        usingRealFft && waveLevels.size >= 6 -> waveLevels.take(6)
+        else -> VoiceIslandSpec.synthesizeSpeechBands(timeSec = frameTimeSec, speakerCount = 1, fullMuted = false)
+    }
 
     Canvas(modifier = modifier) {
-        val barCount = 5
+        val barCount = 6
         val centerY = size.height / 2f
-        val stroke = 3.dp.toPx()
-        val maxPeak = bars.maxOrNull() ?: 0f
+        val stroke = 2.6.dp.toPx()
+        val step = size.width / barCount
+        val maxHalf = (size.height / 2f) - stroke
 
-        if (!isActiveWave && maxPeak < 0.04f) {
-            // Ruhige gerade Linie (weiß im aktiven Call ohne Sprache)
+        for (i in 0 until barCount) {
+            val x = step * i + step / 2f
+            val level = if (isActiveWave) targetLevels.getOrNull(i)?.coerceIn(0f, 1f) ?: 0.12f else 0f
+            // In Ruhe: 6 feine Apple-Mini-Pillen (sehr dezent und sauber zentriert)
+            val halfHeight = if (isActiveWave) {
+                (maxHalf * level).coerceAtLeast(stroke * 0.45f)
+            } else {
+                stroke * 0.35f
+            }
             drawLine(
                 color = activeColor,
-                start = Offset(stroke, centerY),
-                end = Offset(size.width - stroke, centerY),
+                start = Offset(x, centerY - halfHeight),
+                end = Offset(x, centerY + halfHeight),
                 strokeWidth = stroke,
                 cap = StrokeCap.Round
             )
-        } else {
-            val step = size.width / barCount
-            val maxHalf = (size.height / 2f) - stroke
-            for (i in 0 until barCount) {
-                val x = step * i + step / 2f
-                val halfHeight = (maxHalf * bars[i]).coerceAtLeast(stroke / 2.2f)
-                drawLine(
-                    color = activeColor,
-                    start = Offset(x, centerY - halfHeight),
-                    end = Offset(x, centerY + halfHeight),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Round
-                )
-            }
         }
     }
 }
@@ -521,11 +530,11 @@ fun CallPreview(
     var expanded by remember { mutableStateOf(true) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
-    LaunchedEffect(hasActiveCall, snapshot.startedAt) {
-        if (!hasActiveCall || snapshot.startedAt <= 0L) return@LaunchedEffect
+    LaunchedEffect(hasActiveCall, snapshot.startedAt, snapshot.lastEvent) {
+        if (!hasActiveCall) return@LaunchedEffect
         while (true) {
             nowMs = System.currentTimeMillis()
-            delay(1000L)
+            delay(500L)
         }
     }
 
@@ -535,9 +544,14 @@ fun CallPreview(
         "00:00"
     }
 
-    // Ruhiger Status ohne „Spricht“-Text (Sprechaktivität zeigt die grüne Waveform)
+    val eventBanner = remember(snapshot.lastEvent, nowMs) {
+        VoiceIslandSpec.formatCallEventBanner(snapshot.lastEvent, nowMs)
+    }
+
+    // Ruhiger Status ohne „Spricht“-Text; Join/Leave-Event hat kurz Vorrang!
     val statusText = when {
         !hasActiveCall -> stringResource(R.string.overview_no_call_hint)
+        eventBanner != null -> eventBanner
         mutePending || deafenPending -> stringResource(R.string.overview_pending)
         snapshot.deafened -> stringResource(R.string.overview_audio_disabled)
         snapshot.muted -> stringResource(R.string.overview_mic_muted)
@@ -550,7 +564,7 @@ fun CallPreview(
     val waveChipBg = when {
         snapshot.deafened -> Color(0x33FF6B7A)
         hasActiveCall && snapshot.speaking && !snapshot.deafened -> colors.voiceGreenBg
-        else -> Color(0x1FFFFFFF)
+        else -> Color(0x18FFFFFF)
     }
 
     Column(
@@ -562,7 +576,7 @@ fun CallPreview(
             .border(width = 1.dp, color = colors.previewBorder, shape = shape)
             .padding(horizontal = ViSpacing.lg, vertical = ViSpacing.lg)
     ) {
-        // Kompakte Island-Kopfzeile (identische Waveform, Tippen klappt Teilnehmer & Tasten auf/zu)
+        // Kompakte Island-Kopfzeile (identische 60-FPS-Apple-Wellenform)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -576,7 +590,7 @@ fun CallPreview(
         ) {
             Box(
                 modifier = Modifier
-                    .size(width = 42.dp, height = 36.dp)
+                    .size(width = 46.dp, height = 36.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .background(waveChipBg),
                 contentAlignment = Alignment.Center
@@ -586,7 +600,8 @@ fun CallPreview(
                     muted = snapshot.muted,
                     fullMuted = snapshot.deafened,
                     waveLevels = snapshot.waveLevels,
-                    modifier = Modifier.size(width = 28.dp, height = 20.dp)
+                    usingRealFft = snapshot.usingRealFft,
+                    modifier = Modifier.size(width = 32.dp, height = 20.dp)
                 )
             }
 
@@ -605,6 +620,8 @@ fun CallPreview(
                     text = statusText,
                     style = MaterialTheme.typography.bodyMedium,
                     color = when {
+                        eventBanner != null && snapshot.lastEvent?.type == "join" -> colors.voiceGreen
+                        eventBanner != null && snapshot.lastEvent?.type == "leave" -> Color(0xFFFFB070)
                         hasActiveCall && snapshot.deafened -> Color(0xFFFF8E99)
                         else -> previewSecondary
                     },
@@ -633,7 +650,7 @@ fun CallPreview(
             }
         }
 
-        // Aufgeklappte Detail-, Teilnehmer- und Steuerungsansicht
+        // Aufgeklappte Ansicht mit Profilbildern, Stumm/Full-Mute neben jedem Avatar & Buttons
         AnimatedVisibility(
             visible = hasActiveCall && expanded,
             enter = expandVertically(tween(220)) + fadeIn(tween(180)),
@@ -665,7 +682,7 @@ fun CallPreview(
                     Spacer(modifier = Modifier.height(ViSpacing.sm))
                 }
 
-                // Echte Teilnehmerliste im Call
+                // Profilbilder + Status (Stumm / Full-Mute direkt neben dem Profilbild)
                 if (snapshot.members.isNotEmpty()) {
                     Column(
                         modifier = Modifier
@@ -673,7 +690,7 @@ fun CallPreview(
                             .clip(RoundedCornerShape(16.dp))
                             .background(Color(0x14FFFFFF))
                             .padding(horizontal = ViSpacing.md, vertical = ViSpacing.sm),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         snapshot.members.take(8).forEach { member ->
                             MemberRow(member = member)
@@ -723,16 +740,64 @@ fun CallPreview(
     }
 }
 
+private val AVATAR_PALETTE = listOf(
+    Color(0xFF4654B8),
+    Color(0xFF2B6F5E),
+    Color(0xFF7B4F8F),
+    Color(0xFF8C5B32),
+    Color(0xFF3E6A8F),
+    Color(0xFF6B5B95)
+)
+
 @Composable
-private fun MemberRow(member: VoiceIslandSpec.CallMember) {
+private fun MemberAvatar(
+    member: VoiceIslandSpec.CallMember,
+    size: Dp = 32.dp
+) {
     val colors = LocalVoiceIslandColors.current
-    val indicatorColor = when {
+    var bitmap by remember(member.avatarUrl) { mutableStateOf(AvatarLoader.cached(member.avatarUrl)) }
+    LaunchedEffect(member.avatarUrl) {
+        if (member.avatarUrl.isNotEmpty() && bitmap == null) {
+            AvatarLoader.load(member.avatarUrl) { loaded -> bitmap = loaded }
+        }
+    }
+    val ringColor = when {
         member.deafened -> Color(0xFFFF6B7A)
         member.speaking -> colors.voiceGreen
-        member.muted -> Color(0xFF6B7280)
-        else -> Color(0x88FFFFFF)
+        else -> Color(0x33FFFFFF)
     }
+    val fallbackBg = AVATAR_PALETTE[abs(member.name.hashCode()) % AVATAR_PALETTE.size]
+    val initial = member.name.firstOrNull()?.uppercaseChar()?.toString() ?: "?"
 
+    Box(
+        modifier = Modifier
+            .size(size)
+            .border(width = if (member.speaking) 2.dp else 1.dp, color = ringColor, shape = CircleShape)
+            .padding(2.dp)
+            .clip(CircleShape)
+            .background(fallbackBg),
+        contentAlignment = Alignment.Center
+    ) {
+        val loaded = bitmap
+        if (loaded != null) {
+            Image(
+                bitmap = loaded.asImageBitmap(),
+                contentDescription = member.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().clip(CircleShape)
+            )
+        } else {
+            Text(
+                text = initial,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = Color.White
+            )
+        }
+    }
+}
+
+@Composable
+private fun MemberRow(member: VoiceIslandSpec.CallMember) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -742,12 +807,7 @@ private fun MemberRow(member: VoiceIslandSpec.CallMember) {
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.weight(1f).padding(end = ViSpacing.sm)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(indicatorColor)
-            )
+            MemberAvatar(member = member, size = 32.dp)
             Spacer(modifier = Modifier.width(ViSpacing.sm))
             Text(
                 text = member.name,
@@ -760,9 +820,10 @@ private fun MemberRow(member: VoiceIslandSpec.CallMember) {
             )
         }
 
+        // Direkt neben dem Profilbild: Stumm / Full-Mute / Video / Stream
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (member.video) {
                 Text(
@@ -783,14 +844,14 @@ private fun MemberRow(member: VoiceIslandSpec.CallMember) {
                     painter = painterResource(R.drawable.ic_headset_off),
                     contentDescription = stringResource(R.string.overview_audio_disabled),
                     tint = Color(0xFFFF8E99),
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             } else if (member.muted) {
                 Icon(
                     painter = painterResource(R.drawable.ic_mic_off),
                     contentDescription = stringResource(R.string.overview_mic_muted),
                     tint = Color(0xFF9CA3AF),
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }

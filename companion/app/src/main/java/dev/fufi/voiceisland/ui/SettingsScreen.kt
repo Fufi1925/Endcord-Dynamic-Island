@@ -215,7 +215,7 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(ViSpacing.xxl))
         Text(
-            text = "Voice Island 0.6.0",
+            text = "Voice Island 0.7.0",
             style = MaterialTheme.typography.labelMedium,
             color = colors.textSecondary
         )

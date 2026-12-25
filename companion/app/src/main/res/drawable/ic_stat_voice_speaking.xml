@@ -4,20 +4,11 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- Aktive Sprech-Waveform (Apple-Style vertikale Balken) -->
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M3.5,9.5a1.1,1.1 0,0 1,1.1 1.1v2.8a1.1,1.1 0,0 1,-2.2 0v-2.8a1.1,1.1 0,0 1,1.1 -1.1z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M7.75,5.5a1.1,1.1 0,0 1,1.1 1.1v10.8a1.1,1.1 0,0 1,-2.2 0V6.6a1.1,1.1 0,0 1,1.1 -1.1z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M12,3.5a1.1,1.1 0,0 1,1.1 1.1v14.8a1.1,1.1 0,0 1,-2.2 0V4.6a1.1,1.1 0,0 1,1.1 -1.1z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M16.25,7.2a1.1,1.1 0,0 1,1.1 1.1v7.4a1.1,1.1 0,0 1,-2.2 0V8.3a1.1,1.1 0,0 1,1.1 -1.1z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M20.5,9.5a1.1,1.1 0,0 1,1.1 1.1v2.8a1.1,1.1 0,0 1,-2.2 0v-2.8a1.1,1.1 0,0 1,1.1 -1.1z" />
+    <!-- Apple-Style aktive 6-Balken-Welle -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M3.1,10.2a0.9,0.9 0,0 1,1.8 0v3.6a0.9,0.9 0,0 1,-1.8 0z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M6.48,7.0a0.9,0.9 0,0 1,1.8 0v10.0a0.9,0.9 0,0 1,-1.8 0z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M9.86,4.5a0.9,0.9 0,0 1,1.8 0v15.0a0.9,0.9 0,0 1,-1.8 0z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M13.24,6.2a0.9,0.9 0,0 1,1.8 0v11.6a0.9,0.9 0,0 1,-1.8 0z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M16.62,8.4a0.9,0.9 0,0 1,1.8 0v7.2a0.9,0.9 0,0 1,-1.8 0z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M20.0,10.5a0.9,0.9 0,0 1,1.8 0v3.0a0.9,0.9 0,0 1,-1.8 0z" />
 </vector>
