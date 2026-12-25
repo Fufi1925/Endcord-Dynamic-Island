@@ -35,39 +35,58 @@ class VoiceLiveNotificationTest {
 
     @Test
     fun formatsStatusAndButtonsForSelfAndServerStates() {
-        val open = VoiceIslandSpec.CallState(inCall = true, channelId = "1", title = "Lounge", kind = "guild")
+        val open = VoiceIslandSpec.CallState(
+            inCall = true,
+            channelId = "1",
+            title = "Lounge",
+            guildName = "Team",
+            kind = "guild",
+            memberCount = 3
+        )
         val openSpec = VoiceIslandSpec.buildNotificationSpec(open, canPromote = true)!!
         assertEquals("Lounge", openSpec.title)
-        assertEquals("Mikrofon an", openSpec.contentText)
+        assertEquals("Verbunden · Ruhe", openSpec.contentText)
+        assertEquals("3 im Call", openSpec.subText)
         assertEquals("Voice", openSpec.shortCriticalText)
-        assertEquals("Mute", openSpec.muteLabel)
+        assertEquals("Stumm", openSpec.muteLabel)
         assertTrue(openSpec.muteTargetValue)
-        assertEquals("Deafen", openSpec.deafenLabel)
+        assertEquals("Full Mute", openSpec.deafenLabel)
         assertTrue(openSpec.deafenTargetValue)
+        assertFalse(openSpec.speaking)
         assertTrue(openSpec.useCallStyle)
         assertFalse(openSpec.isFallback)
 
+        val speaking = open.copy(speaking = true, speakingNames = listOf("Du", "Alex"), video = true)
+        val speakSpec = VoiceIslandSpec.buildNotificationSpec(speaking, canPromote = true)!!
+        assertEquals("Spricht: Du, Alex", speakSpec.contentText)
+        assertEquals("Spricht", speakSpec.shortCriticalText)
+        assertEquals("3 im Call · Video", speakSpec.subText)
+        assertTrue(speakSpec.speaking)
+        assertTrue(speakSpec.expandedText.contains("Server: Team"))
+        assertTrue(speakSpec.expandedText.contains("Video an"))
+
         val muted = open.copy(muted = true, selfMuted = true)
         val mutedSpec = VoiceIslandSpec.buildNotificationSpec(muted, canPromote = true)!!
-        assertEquals("Mikrofon stumm", mutedSpec.contentText)
+        assertEquals("Stumm", mutedSpec.contentText)
         assertEquals("Stumm", mutedSpec.shortCriticalText)
-        assertEquals("Unmute", mutedSpec.muteLabel)
+        assertEquals("Stumm aus", mutedSpec.muteLabel)
         assertFalse(mutedSpec.muteTargetValue)
 
         val serverMuted = open.copy(muted = true, selfMuted = false, serverMuted = true)
         val serverSpec = VoiceIslandSpec.buildNotificationSpec(serverMuted, canPromote = true)!!
-        assertEquals("Vom Server stummgeschaltet", serverSpec.contentText)
+        assertEquals("Stumm (Server)", serverSpec.contentText)
         assertEquals("Stumm", serverSpec.shortCriticalText)
 
-        val deaf = open.copy(muted = true, deafened = true, selfMuted = true, selfDeafened = true)
+        val deaf = open.copy(muted = true, deafened = true, selfMuted = true, selfDeafened = true, speaking = true)
         val deafSpec = VoiceIslandSpec.buildNotificationSpec(deaf, canPromote = true)!!
-        assertEquals("Audio deaktiviert", deafSpec.contentText)
-        assertEquals("Audio aus", deafSpec.shortCriticalText)
-        assertEquals("Undeafen", deafSpec.deafenLabel)
+        assertEquals("Full-Mute", deafSpec.contentText)
+        assertEquals("Full-Mute", deafSpec.shortCriticalText)
+        assertEquals("Full Mute aus", deafSpec.deafenLabel)
         assertFalse(deafSpec.deafenTargetValue)
+        assertFalse(deafSpec.speaking)
 
         val serverBoth = open.copy(muted = true, deafened = true, serverMuted = true, serverDeafened = true)
-        assertEquals("Audio & Mikrofon vom Server deaktiviert", VoiceIslandSpec.formatMicStatus(serverBoth))
+        assertEquals("Full-Mute (Server)", VoiceIslandSpec.formatMicStatus(serverBoth))
     }
 
     @Test

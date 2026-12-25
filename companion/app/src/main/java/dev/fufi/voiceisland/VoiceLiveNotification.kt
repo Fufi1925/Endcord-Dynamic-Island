@@ -6,6 +6,11 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Person
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 
@@ -76,6 +81,50 @@ class VoiceLiveNotification(private val context: Context) {
             .build()
     }
 
+    /**
+     * Erzeugt das grüne Apple-Style Waveform-Icon (ruhige gerade Linie bei Stille,
+     * aktive Balken beim Sprechen). Nutzt keinen RemoteViews-Hack → voll Live-Update-fähig.
+     */
+    private fun drawWaveformBitmap(speaking: Boolean, muted: Boolean, fullMuted: Boolean): Bitmap {
+        val size = 96
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = when {
+                fullMuted -> Color.parseColor("#2A1519")
+                muted -> Color.parseColor("#1E222A")
+                else -> Color.parseColor("#0C2014")
+            }
+        }
+        canvas.drawCircle(size / 2f, size / 2f, size / 2f, bgPaint)
+
+        val barColor = when {
+            fullMuted -> Color.parseColor("#FF6B7A")
+            muted -> Color.parseColor("#AEB5C0")
+            else -> Color.parseColor("#34C759")
+        }
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = barColor
+            strokeWidth = 7f
+            strokeCap = Paint.Cap.ROUND
+            style = Paint.Style.STROKE
+        }
+
+        val midY = size / 2f
+        if (speaking && !fullMuted) {
+            val xs = floatArrayOf(22f, 35f, 48f, 61f, 74f)
+            val halfHeights = floatArrayOf(11f, 22f, 30f, 19f, 10f)
+            for (i in xs.indices) {
+                canvas.drawLine(xs[i], midY - halfHeights[i], xs[i], midY + halfHeights[i], paint)
+            }
+        } else {
+            // Gerade ruhige Linie wie bei Apple im Leerlauf
+            canvas.drawLine(18f, midY, size - 18f, midY, paint)
+        }
+        return bmp
+    }
+
     fun buildCallNotification(
         spec: VoiceIslandSpec.NotificationSpec,
         openAppIntent: PendingIntent,
@@ -91,8 +140,19 @@ class VoiceLiveNotification(private val context: Context) {
         } else {
             Notification.VISIBILITY_SECRET
         }
+        val accentColor = when {
+            spec.fullMuted -> Color.parseColor("#FF6B7A")
+            spec.muted -> Color.parseColor("#8E95A2")
+            else -> Color.parseColor("#34C759")
+        }
+        val smallIconRes = if (spec.speaking) R.drawable.ic_stat_voice_speaking else R.drawable.ic_stat_voice_line
+        val waveformBmp = drawWaveformBitmap(spec.speaking, spec.muted, spec.fullMuted)
+        val waveformIcon = Icon.createWithBitmap(waveformBmp)
+
         val builder = Notification.Builder(context, CALL_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_voice)
+            .setSmallIcon(smallIconRes)
+            .setLargeIcon(waveformIcon)
+            .setColor(accentColor)
             .setContentTitle(spec.title)
             .setContentText(spec.contentText)
             .setCategory(Notification.CATEGORY_CALL)
@@ -104,6 +164,10 @@ class VoiceLiveNotification(private val context: Context) {
             .setShowWhen(spec.showDuration)
             .setUsesChronometer(spec.showDuration)
             .setWhen(spec.startedAt)
+
+        if (spec.subText.isNotBlank()) {
+            builder.setSubText(spec.subText)
+        }
 
         if (spec.requestPromotion) {
             val extras = Bundle().apply {
@@ -141,11 +205,14 @@ class VoiceLiveNotification(private val context: Context) {
         if (spec.useCallStyle && leaveIntent != null) {
             val person = Person.Builder()
                 .setName(spec.title)
+                .setIcon(waveformIcon)
                 .setImportant(true)
                 .build()
             builder.style = Notification.CallStyle.forOngoingCall(person, leaveIntent)
         } else {
-            builder.style = Notification.BigTextStyle().bigText(spec.contentText)
+            builder.style = Notification.BigTextStyle()
+                .setBigContentTitle(spec.title)
+                .bigText(spec.expandedText)
         }
 
         return builder.build()

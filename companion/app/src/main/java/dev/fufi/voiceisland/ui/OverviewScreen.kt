@@ -1,9 +1,21 @@
 package dev.fufi.voiceisland.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -41,7 +53,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -57,6 +73,9 @@ import androidx.compose.ui.unit.sp
 import dev.fufi.voiceisland.CallService
 import dev.fufi.voiceisland.R
 import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
 
 @Composable
 fun OverviewScreen(
@@ -68,6 +87,7 @@ fun OverviewScreen(
     onStartService: () -> Unit,
     onStopService: () -> Unit,
     onStartTestCall: () -> Unit,
+    onToggleTestSpeak: () -> Unit,
     onStopTestCall: () -> Unit,
     onToggleMute: () -> Unit,
     onToggleDeafen: () -> Unit,
@@ -82,7 +102,7 @@ fun OverviewScreen(
     var pendingMuteTarget by remember { mutableStateOf<Boolean?>(null) }
     var pendingDeafenTarget by remember { mutableStateOf<Boolean?>(null) }
 
-    // Mute/Deafen nur bestätigen, wenn Discord/Service den neuen Status zurückmeldet.
+    // Stumm / Full Mute nur bestätigen, wenn Discord/Service den neuen Status zurückmeldet.
     LaunchedEffect(snapshot.muted, snapshot.activeCallTitle) {
         if (pendingMuteTarget != null && (snapshot.muted == pendingMuteTarget || snapshot.activeCallTitle.isEmpty())) {
             pendingMuteTarget = null
@@ -128,7 +148,6 @@ fun OverviewScreen(
             sdkInt = sdkInt
         )
 
-        // Gezielter Hinweis nur bei fehlender Berechtigung (nicht alle Optionen auf einmal).
         if (connection.permissionIssue != null) {
             Spacer(modifier = Modifier.height(ViSpacing.md))
             PermissionBanner(
@@ -200,9 +219,21 @@ fun OverviewScreen(
             color = colors.textSecondary
         )
 
-        Spacer(modifier = Modifier.height(ViSpacing.xxl))
+        if (snapshot.isTesting) {
+            Spacer(modifier = Modifier.height(ViSpacing.md))
+            GlassSecondaryButton(
+                text = stringResource(
+                    if (snapshot.speaking) R.string.overview_test_speak_off else R.string.overview_test_speak_on
+                ),
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onToggleTestSpeak()
+                }
+            )
+        }
 
-        // Eine klare primäre Aktion pro Ansicht.
+        Spacer(modifier = Modifier.height(ViSpacing.lg))
+
         val primaryLabel = when {
             !snapshot.running -> stringResource(R.string.overview_start_service)
             snapshot.isTesting -> stringResource(R.string.overview_stop_test)
@@ -284,8 +315,7 @@ fun ConnectionStatus(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(ViRadii.card))
-            .background(colors.surface)
+            .glassCard(shape = RoundedCornerShape(ViRadii.card), elevation = 6.dp)
             .padding(horizontal = ViSpacing.lg, vertical = ViSpacing.lg)
     ) {
         Row(
@@ -365,8 +395,7 @@ private fun PermissionBanner(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(ViRadii.card))
-            .background(colors.surface)
+            .glassCard(shape = RoundedCornerShape(ViRadii.card), elevation = 4.dp)
             .padding(horizontal = ViSpacing.lg, vertical = ViSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -392,6 +421,85 @@ private fun PermissionBanner(
     }
 }
 
+/**
+ * Grüne Apple-Style Sprechlinie:
+ * - Im Leerlauf: eine ruhige gerade Linie in Grün (#34C759)
+ * - Beim Sprechen: flüssig ausschlagende Waveform-Balken
+ * - Bei Stumm: dezentes Grau; bei Full-Mute: sanftes Rot
+ */
+@Composable
+fun VoiceWaveform(
+    speaking: Boolean,
+    muted: Boolean,
+    fullMuted: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalVoiceIslandColors.current
+    val animationsEnabled = LocalAnimationsEnabled.current
+    val activeColor by animateColorAsState(
+        targetValue = when {
+            fullMuted -> Color(0xFFFF6B7A)
+            muted -> Color(0xFF8E95A2)
+            else -> colors.voiceGreen
+        },
+        animationSpec = tween(durationMillis = if (animationsEnabled) 180 else 0),
+        label = "waveform-color"
+    )
+
+    val phase = if (speaking && !fullMuted && animationsEnabled) {
+        val transition = rememberInfiniteTransition(label = "voice-wave")
+        val value by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2f * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1050, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "wave-phase"
+        )
+        value
+    } else {
+        0f
+    }
+
+    Canvas(modifier = modifier) {
+        val barCount = 5
+        val centerY = size.height / 2f
+        val stroke = 3.dp.toPx()
+
+        if (!speaking || fullMuted) {
+            // Ruhige gerade Linie wie bei Apple Dynamic Island ohne Sprache
+            drawLine(
+                color = activeColor,
+                start = Offset(stroke, centerY),
+                end = Offset(size.width - stroke, centerY),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round
+            )
+        } else {
+            val step = size.width / barCount
+            val maxHalf = (size.height / 2f) - stroke
+            val baseWeights = floatArrayOf(0.42f, 0.78f, 1.0f, 0.72f, 0.38f)
+            for (i in 0 until barCount) {
+                val x = step * i + step / 2f
+                val oscillation = if (animationsEnabled) {
+                    0.35f + 0.65f * abs(sin(phase + i * 0.95f))
+                } else {
+                    0.75f
+                }
+                val halfHeight = (maxHalf * baseWeights[i] * oscillation).coerceAtLeast(stroke / 2f)
+                drawLine(
+                    color = activeColor,
+                    start = Offset(x, centerY - halfHeight),
+                    end = Offset(x, centerY + halfHeight),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun CallPreview(
     snapshot: CallService.ServiceSnapshot,
@@ -404,6 +512,7 @@ fun CallPreview(
 ) {
     val colors = LocalVoiceIslandColors.current
     val hasActiveCall = snapshot.activeCallTitle.isNotEmpty()
+    var expanded by remember { mutableStateOf(true) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(hasActiveCall, snapshot.startedAt) {
@@ -420,30 +529,67 @@ fun CallPreview(
         "00:00"
     }
 
-    val audioStatus = when {
+    val statusText = when {
         !hasActiveCall -> stringResource(R.string.overview_no_call_hint)
         mutePending || deafenPending -> stringResource(R.string.overview_pending)
         snapshot.deafened -> stringResource(R.string.overview_audio_disabled)
         snapshot.muted -> stringResource(R.string.overview_mic_muted)
+        snapshot.speaking && snapshot.speakingNames.isNotEmpty() ->
+            stringResource(R.string.overview_speaking_names, snapshot.speakingNames.joinToString(", "))
+        snapshot.speaking -> stringResource(R.string.overview_speaking)
         else -> stringResource(R.string.overview_mic_on)
     }
 
     val previewPrimary = Color(0xFFF3F4F6)
     val previewSecondary = Color(0xFFAEB5C0)
+    val shape = RoundedCornerShape(ViRadii.preview)
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(ViRadii.preview))
-            .background(colors.previewSurface)
+            .shadow(elevation = 14.dp, shape = shape, clip = false)
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(colors.previewSurfaceTop, colors.previewSurfaceBottom)))
+            .border(width = 1.dp, color = colors.previewBorder, shape = shape)
             .padding(horizontal = ViSpacing.lg, vertical = ViSpacing.lg)
     ) {
+        // Kompakte Island-Kopfzeile (Tippen klappt Detailansicht auf/zu)
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(
+                    enabled = hasActiveCall,
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = { expanded = !expanded }
+                ),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f).padding(end = ViSpacing.md)) {
+            // Grüne Linie / animierte Waveform links oben (wie bei Apple)
+            Box(
+                modifier = Modifier
+                    .size(width = 40.dp, height = 36.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        when {
+                            snapshot.deafened -> Color(0x33FF6B7A)
+                            snapshot.muted -> Color(0x26AEB5C0)
+                            else -> colors.voiceGreenBg
+                        }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                VoiceWaveform(
+                    speaking = hasActiveCall && snapshot.speaking,
+                    muted = snapshot.muted,
+                    fullMuted = snapshot.deafened,
+                    modifier = Modifier.size(width = 26.dp, height = 18.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(ViSpacing.md))
+
+            Column(modifier = Modifier.weight(1f).padding(end = ViSpacing.sm)) {
                 Text(
                     text = if (hasActiveCall) snapshot.activeCallTitle else stringResource(R.string.overview_no_call),
                     style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp),
@@ -453,87 +599,121 @@ fun CallPreview(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = buildString {
-                        append(audioStatus)
-                        if (hasActiveCall && snapshot.isTesting) {
-                            append(" · ")
-                            append(stringResource(R.string.overview_test_label))
-                        } else if (hasActiveCall && snapshot.isFallback) {
-                            append(" · ")
-                            append(stringResource(R.string.overview_fallback_label))
-                        }
-                    },
+                    text = statusText,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = previewSecondary,
-                    maxLines = 2,
+                    color = when {
+                        hasActiveCall && snapshot.deafened -> Color(0xFFFF8E99)
+                        hasActiveCall && snapshot.speaking && !snapshot.muted -> colors.voiceGreen
+                        else -> previewSecondary
+                    },
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
             if (hasActiveCall) {
-                Text(
-                    text = durationText,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontWeight = FontWeight.Medium,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = previewPrimary,
-                    maxLines = 1
-                )
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = durationText,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = FontWeight.Medium,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = previewPrimary,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = stringResource(if (expanded) R.string.overview_collapse else R.string.overview_expand),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = previewSecondary
+                    )
+                }
             }
         }
 
-        if (hasActiveCall) {
-            Spacer(modifier = Modifier.height(ViSpacing.lg))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(ViSpacing.md, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                RoundCallControl(
-                    iconRes = if (snapshot.muted) R.drawable.ic_mic_off else R.drawable.ic_mic,
-                    label = stringResource(if (snapshot.muted) R.string.cd_unmute else R.string.cd_mute),
-                    stateText = stringResource(if (snapshot.muted) R.string.overview_mic_muted else R.string.overview_mic_on),
-                    active = snapshot.muted,
-                    pending = mutePending,
-                    backgroundColor = if (snapshot.muted) Color(0xFFE6E9F2) else colors.previewControl,
-                    iconTint = if (snapshot.muted) Color(0xFF17191E) else previewPrimary,
-                    onClick = onToggleMute
-                )
-                RoundCallControl(
-                    iconRes = if (snapshot.deafened) R.drawable.ic_headset_off else R.drawable.ic_headset,
-                    label = stringResource(if (snapshot.deafened) R.string.cd_undeafen else R.string.cd_deafen),
-                    stateText = stringResource(if (snapshot.deafened) R.string.overview_audio_disabled else R.string.overview_mic_on),
-                    active = snapshot.deafened,
-                    pending = deafenPending,
-                    backgroundColor = if (snapshot.deafened) Color(0xFFE6E9F2) else colors.previewControl,
-                    iconTint = if (snapshot.deafened) Color(0xFF17191E) else previewPrimary,
-                    onClick = onToggleDeafen
-                )
-                RoundCallControl(
-                    iconRes = R.drawable.ic_call_end,
-                    label = stringResource(R.string.cd_leave),
-                    stateText = null,
-                    active = false,
-                    pending = false,
-                    backgroundColor = colors.previewLeave,
-                    iconTint = previewPrimary,
-                    onClick = onLeave
-                )
+        // Aufgeklappte Detail- und Steuerungsansicht
+        AnimatedVisibility(
+            visible = hasActiveCall && expanded,
+            enter = expandVertically(tween(220)) + fadeIn(tween(180)),
+            exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Spacer(modifier = Modifier.height(ViSpacing.md))
+                HorizontalDivider(thickness = 0.75.dp, color = Color(0x24FFFFFF))
+                Spacer(modifier = Modifier.height(ViSpacing.md))
+
+                // Kompakte Info-Zeile: Server · Teilnehmer · Video/Stream · Test/Fallback
+                val infoParts = mutableListOf<String>()
+                if (snapshot.activeGuildName.isNotBlank()) infoParts.add(snapshot.activeGuildName)
+                if (snapshot.memberCount > 0) {
+                    infoParts.add(stringResource(R.string.overview_in_call_count, snapshot.memberCount))
+                }
+                if (snapshot.video) infoParts.add(stringResource(R.string.overview_video))
+                if (snapshot.screenShare) infoParts.add(stringResource(R.string.overview_stream))
+                if (snapshot.isTesting) infoParts.add(stringResource(R.string.overview_test_label))
+                if (snapshot.isFallback) infoParts.add(stringResource(R.string.overview_fallback_label))
+
+                if (infoParts.isNotEmpty()) {
+                    Text(
+                        text = infoParts.joinToString(" · "),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = previewSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(ViSpacing.md))
+                }
+
+                // Komplett neue, beschriftete Glas-Buttons: Stumm · Full Mute · Verlassen
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(ViSpacing.sm)
+                ) {
+                    IslandActionButton(
+                        iconRes = if (snapshot.muted) R.drawable.ic_mic_off else R.drawable.ic_mic,
+                        label = stringResource(if (snapshot.muted) R.string.overview_action_unmute else R.string.overview_action_mute),
+                        contentDesc = stringResource(if (snapshot.muted) R.string.cd_unmute else R.string.cd_mute),
+                        pending = mutePending,
+                        backgroundColor = if (snapshot.muted) colors.previewControlActive else colors.previewControl,
+                        contentColor = if (snapshot.muted) Color(0xFF17191E) else previewPrimary,
+                        modifier = Modifier.weight(1f),
+                        onClick = onToggleMute
+                    )
+                    IslandActionButton(
+                        iconRes = if (snapshot.deafened) R.drawable.ic_headset_off else R.drawable.ic_headset,
+                        label = stringResource(if (snapshot.deafened) R.string.overview_action_full_unmute else R.string.overview_action_full_mute),
+                        contentDesc = stringResource(if (snapshot.deafened) R.string.cd_undeafen else R.string.cd_deafen),
+                        pending = deafenPending,
+                        backgroundColor = if (snapshot.deafened) Color(0xFFFF6B7A) else colors.previewControl,
+                        contentColor = if (snapshot.deafened) Color(0xFF17191E) else previewPrimary,
+                        modifier = Modifier.weight(1f),
+                        onClick = onToggleDeafen
+                    )
+                    IslandActionButton(
+                        iconRes = R.drawable.ic_call_end,
+                        label = stringResource(R.string.overview_action_leave),
+                        contentDesc = stringResource(R.string.cd_leave),
+                        pending = false,
+                        backgroundColor = colors.previewLeave,
+                        contentColor = previewPrimary,
+                        modifier = Modifier.weight(1f),
+                        onClick = onLeave
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun RoundCallControl(
+private fun IslandActionButton(
     iconRes: Int,
     label: String,
-    stateText: String?,
-    active: Boolean,
+    contentDesc: String,
     pending: Boolean,
     backgroundColor: Color,
-    iconTint: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val animationsEnabled = LocalAnimationsEnabled.current
@@ -542,24 +722,81 @@ private fun RoundCallControl(
     val scale by animateFloatAsState(
         targetValue = if (pressed && animationsEnabled) 0.96f else 1f,
         animationSpec = tween(durationMillis = if (animationsEnabled) 110 else 0),
-        label = "control-scale"
+        label = "island-btn-scale"
     )
     val animatedBg by animateColorAsState(
         targetValue = backgroundColor,
         animationSpec = tween(durationMillis = if (animationsEnabled) 170 else 0),
-        label = "control-bg"
+        label = "island-btn-bg"
+    )
+
+    Column(
+        modifier = modifier
+            .scale(scale)
+            .clip(RoundedCornerShape(18.dp))
+            .background(animatedBg)
+            .border(width = 0.75.dp, color = Color(0x28FFFFFF), shape = RoundedCornerShape(18.dp))
+            .semantics {
+                contentDescription = contentDesc
+                stateDescription = label
+            }
+            .clickable(
+                role = Role.Button,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(vertical = 12.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        if (pending) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(20.dp),
+                strokeWidth = 2.dp,
+                color = contentColor
+            )
+        } else {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(5.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+fun GlassSecondaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalVoiceIslandColors.current
+    val animationsEnabled = LocalAnimationsEnabled.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && animationsEnabled) 0.97f else 1f,
+        animationSpec = tween(durationMillis = if (animationsEnabled) 110 else 0),
+        label = "secondary-btn-scale"
     )
 
     Box(
-        modifier = Modifier
-            .size(ViSpacing.minTouchTarget)
+        modifier = modifier
+            .fillMaxWidth()
+            .height(ViSpacing.minTouchTarget)
             .scale(scale)
-            .clip(CircleShape)
-            .background(animatedBg)
-            .semantics {
-                contentDescription = label
-                if (stateText != null) stateDescription = stateText
-            }
+            .glassCard(shape = RoundedCornerShape(ViRadii.button), elevation = 3.dp)
             .clickable(
                 role = Role.Button,
                 interactionSource = interactionSource,
@@ -568,20 +805,11 @@ private fun RoundCallControl(
             ),
         contentAlignment = Alignment.Center
     ) {
-        if (pending) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(18.dp),
-                strokeWidth = 2.dp,
-                color = iconTint
-            )
-        } else {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(22.dp)
-            )
-        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+            color = colors.textPrimary
+        )
     }
 }
 

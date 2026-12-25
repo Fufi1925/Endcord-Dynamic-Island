@@ -121,6 +121,8 @@
     duration: true,
     channelName: true,
     micStatus: true,
+    speakingIndicator: true,
+    showMembers: true,
     mute: true,
     deafen: true,
     leave: true,
@@ -133,6 +135,7 @@
   var FLUX_EVENTS = [
     "VOICE_CHANNEL_SELECT",
     "VOICE_STATE_UPDATES",
+    "SPEAKING",
     "CHANNEL_UPDATES",
     "CALL_CREATE",
     "CALL_UPDATE",
@@ -156,6 +159,7 @@
   var channelId = null;
   var startedAt = 0;
   var lastSent = "";
+  var speakingUsers = {};
   var clientNonce = "";
   var serverNonce = "";
   var statusText = "Nicht gestartet";
@@ -262,6 +266,47 @@
     return "Discord-Anruf";
   }
 
+  function getGuildName(channel, kind) {
+    if (kind !== "guild" || !channel || !stores || !stores.guild || !channel.guild_id) return "";
+    var guild = safeCall(function () { return stores.guild.getGuild(channel.guild_id); }, null);
+    return guild && guild.name ? String(guild.name) : "";
+  }
+
+  function getMemberCount(chId) {
+    if (!chId || !stores || !stores.voice || typeof stores.voice.getVoiceStatesForChannel !== "function") return 0;
+    var map = safeCall(function () { return stores.voice.getVoiceStatesForChannel(chId); }, null);
+    if (!map || typeof map !== "object") return 0;
+    return Object.keys(map).length;
+  }
+
+  function getUserDisplayName(userId) {
+    if (!userId || !stores || !stores.user || typeof stores.user.getUser !== "function") return "";
+    var u = safeCall(function () { return stores.user.getUser(userId); }, null);
+    return u && (u.globalName || u.username) ? String(u.globalName || u.username) : "";
+  }
+
+  function getSpeakingSummary(meId) {
+    var ids = Object.keys(speakingUsers);
+    var names = [];
+    var selfSpeaking = false;
+    for (var i = 0; i < ids.length; i++) {
+      var id = ids[i];
+      if (!speakingUsers[id]) continue;
+      if (meId && id === meId) {
+        selfSpeaking = true;
+        names.unshift("Du");
+      } else {
+        var display = getUserDisplayName(id);
+        if (display) names.push(display);
+      }
+    }
+    return {
+      speaking: ids.length > 0,
+      selfSpeaking: selfSpeaking,
+      names: names.slice(0, 3)
+    };
+  }
+
   function snapshot() {
     var nextId = stores && stores.selected && typeof stores.selected.getVoiceChannelId === "function"
       ? (stores.selected.getVoiceChannelId() || null)
@@ -271,6 +316,7 @@
       log("channel changed:", channelId, "->", nextId);
       channelId = nextId;
       startedAt = nextId ? Date.now() : 0;
+      speakingUsers = {};
       lastSent = "";
     }
 
@@ -297,7 +343,12 @@
     var selfDeafened = !!(stores.media && typeof stores.media.isSelfDeaf === "function" && stores.media.isSelfDeaf());
     var serverMuted = !!(serverState && serverState.mute);
     var serverDeafened = !!(serverState && serverState.deaf);
+    var video = !!(stores.media && typeof stores.media.isVideoEnabled === "function" && stores.media.isVideoEnabled());
+    var screenShare = !!(stores.media && typeof stores.media.isScreenSharing === "function" && stores.media.isScreenSharing());
     var name = resolveChannelName(channel, kind);
+    var guildName = getGuildName(channel, kind);
+    var memberCount = storage.showMembers ? getMemberCount(nextId) : 0;
+    var sp = storage.speakingIndicator ? getSpeakingSummary(meId) : { speaking: false, selfSpeaking: false, names: [] };
 
     return {
       t: "state",
@@ -306,15 +357,23 @@
       channelId: String(nextId),
       kind: kind,
       title: storage.channelName && name ? name : defaultTitleForKind(kind),
+      guildName: storage.channelName ? guildName : "",
       muted: !!(selfMuted || serverMuted),
       deafened: !!(selfDeafened || serverDeafened),
       selfMuted: selfMuted,
       selfDeafened: selfDeafened,
       serverMuted: serverMuted,
       serverDeafened: serverDeafened,
+      speaking: sp.speaking,
+      selfSpeaking: sp.selfSpeaking,
+      speakingNames: storage.showMembers ? sp.names : [],
+      memberCount: memberCount,
+      video: video,
+      screenShare: screenShare,
       startedAt: startedAt,
       duration: !!storage.duration,
       micStatus: !!storage.micStatus,
+      speakingIndicator: !!storage.speakingIndicator,
       mute: !!storage.mute,
       deafen: !!storage.deafen,
       leave: !!storage.leave,
@@ -551,16 +610,29 @@
       function makeHandler(eventName) {
         return function (payload) {
           if (!running) return;
-          if (eventName === "VOICE_STATE_UPDATES") {
+          if (eventName === "SPEAKING") {
+            if (!channelId || !payload || !payload.userId) return;
+            var uid = String(payload.userId);
+            var isTalking = !!payload.speakingFlags;
+            var wasTalking = !!speakingUsers[uid];
+            if (isTalking === wasTalking) return;
+            if (isTalking) speakingUsers[uid] = true;
+            else delete speakingUsers[uid];
+            update();
+            return;
+          } else if (eventName === "VOICE_STATE_UPDATES") {
             var states = payload && payload.voiceStates;
             if (!states || !states.length) return;
             var me = getCurrentUserId();
             var relevant = false;
             for (var j = 0; j < states.length; j++) {
               var st = states[j];
+              if (st && st.userId && st.channelId !== channelId && speakingUsers[st.userId]) {
+                delete speakingUsers[st.userId];
+                relevant = true;
+              }
               if (st && ((me && st.userId === me) || (channelId && st.channelId === channelId))) {
                 relevant = true;
-                break;
               }
             }
             if (!relevant) return;
@@ -664,6 +736,7 @@
     sendInactiveAndClose();
     channelId = null;
     startedAt = 0;
+    speakingUsers = {};
     reconnectDelay = 0;
     clientNonce = "";
     serverNonce = "";
@@ -680,15 +753,17 @@
         ["group", "Gruppenanrufe", "Anrufe in Gruppen-DMs."],
         ["duration", "Gesprächsdauer", "Zählt ab Erkennung des Anrufs."],
         ["channelName", "Channel-Name", "Zeigt den Namen des Channels oder Gesprächspartners."],
-        ["micStatus", "Mikrofonstatus", "Zeigt an, ob Mikrofon an, stumm oder Audio deaktiviert ist."]
+        ["micStatus", "Mikrofonstatus", "Zeigt Stumm, Full-Mute oder Mikrofon an."],
+        ["speakingIndicator", "Grüne Sprechlinie", "Zeigt eine grüne Linie, die beim Sprechen ausschlägt."],
+        ["showMembers", "Teilnehmer & Sprecher", "Zeigt Teilnehmerzahl und Namen aktiver Sprecher."]
       ]
     },
     {
       title: "Anrufsteuerung",
       items: [
-        ["mute", "Mute-Taste", "Echtes Stummschalten."],
-        ["deafen", "Deafen-Taste", "Audio deaktivieren."],
-        ["leave", "Auflegen-Taste", "Verlässt den aktuellen Voice-Channel (nutzt CallStyle)."],
+        ["mute", "Stumm-Taste", "Echtes Stummschalten."],
+        ["deafen", "Full-Mute-Taste", "Audio und Mikrofon komplett stummschalten."],
+        ["leave", "Verlassen-Taste", "Verlässt den aktuellen Voice-Channel (nutzt CallStyle)."],
         ["lockscreen", "Sperrbildschirm", "Aktionen erfordern ab Android 12 eine Entsperrung."]
       ]
     },

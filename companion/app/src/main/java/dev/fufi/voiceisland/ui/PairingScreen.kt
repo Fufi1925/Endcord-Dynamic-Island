@@ -102,8 +102,7 @@ fun PairingScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(ViRadii.card))
-                .background(colors.surface)
+                .glassCard(shape = RoundedCornerShape(ViRadii.card), elevation = 4.dp)
                 .padding(horizontal = ViSpacing.lg, vertical = ViSpacing.md),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -127,8 +126,7 @@ fun PairingScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(ViRadii.card))
-                .background(colors.surface)
+                .glassCard(shape = RoundedCornerShape(ViRadii.card), elevation = 6.dp)
                 .padding(ViSpacing.lg)
         ) {
             Text(
@@ -184,8 +182,7 @@ fun PairingScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(ViRadii.card))
-                .background(colors.surface)
+                .glassCard(shape = RoundedCornerShape(ViRadii.card), elevation = 4.dp)
                 .padding(horizontal = ViSpacing.lg, vertical = ViSpacing.md)
         ) {
             StepRow(stringResource(R.string.pairing_step_1))

@@ -42,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
 import dev.fufi.voiceisland.ui.AppState
 import dev.fufi.voiceisland.ui.AppearanceMode
@@ -147,6 +148,7 @@ class MainActivity : ComponentActivity() {
                     onStartTestCall = {
                         ensureServiceStartedThen(CallService.ACTION_TEST)
                     },
+                    onToggleTestSpeak = { sendServiceAction(CallService.ACTION_TEST_SPEAK) },
                     onStopTestCall = { sendServiceAction(CallService.ACTION_TEST_STOP) },
                     onToggleMute = {
                         sendControlAction(CallService.ACTION_MUTE, !snapshot.muted, snapshot.activeChannelId)
@@ -289,6 +291,7 @@ private fun VoiceIslandRoot(
     onStartService: () -> Unit,
     onStopService: () -> Unit,
     onStartTestCall: () -> Unit,
+    onToggleTestSpeak: () -> Unit,
     onStopTestCall: () -> Unit,
     onToggleMute: () -> Unit,
     onToggleDeafen: () -> Unit,
@@ -315,10 +318,21 @@ private fun VoiceIslandRoot(
     }
     val topInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout)
 
+    val reducedTransparency = dev.fufi.voiceisland.ui.LocalReducedTransparency.current
+    val backgroundModifier = if (reducedTransparency) {
+        Modifier.background(colors.background)
+    } else {
+        Modifier.background(
+            Brush.verticalGradient(
+                colors = listOf(colors.backgroundWashTop, colors.backgroundWashMid, colors.background)
+            )
+        )
+    }
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.background)
+            .then(backgroundModifier)
             .imePadding()
     ) {
         val useRail = maxWidth >= 600.dp
@@ -348,6 +362,7 @@ private fun VoiceIslandRoot(
                         onStartService = onStartService,
                         onStopService = onStopService,
                         onStartTestCall = onStartTestCall,
+                        onToggleTestSpeak = onToggleTestSpeak,
                         onStopTestCall = onStopTestCall,
                         onToggleMute = onToggleMute,
                         onToggleDeafen = onToggleDeafen,

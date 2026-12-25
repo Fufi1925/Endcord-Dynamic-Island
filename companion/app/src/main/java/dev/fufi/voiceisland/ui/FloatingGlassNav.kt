@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -60,9 +61,9 @@ private val NAV_ENTRIES = listOf(
 )
 
 /**
- * Schwebende Navigationsebene (Minimal Liquid Glass): getönte Oberfläche (~88 % Deckkraft),
- * feine 1-dp-Lichtkante, dezenter Schatten, gleitende Auswahlkapsel (180–240 ms).
- * Bei reduzierter Transparenz wird automatisch die opake Variante genutzt.
+ * Schwebende Liquid-Glass-Navigationsleiste: weicher Glasverlauf, oben hellere
+ * 1-dp-Lichtkante, dezenter Schatten, gleitende Glas-Auswahlkapsel.
+ * Bei reduzierter Transparenz automatisch opak.
  */
 @Composable
 fun FloatingGlassNav(
@@ -74,7 +75,23 @@ fun FloatingGlassNav(
     val reducedTransparency = LocalReducedTransparency.current
     val animationsEnabled = LocalAnimationsEnabled.current
     val shape = RoundedCornerShape(ViRadii.navbar)
-    val bgColor = if (reducedTransparency) colors.navOpaque else colors.navGlassTint
+
+    val containerBg = if (reducedTransparency) {
+        Modifier
+            .clip(shape)
+            .background(colors.navOpaque)
+            .border(width = 1.dp, color = colors.divider, shape = shape)
+    } else {
+        Modifier
+            .shadow(elevation = 14.dp, shape = shape, clip = false)
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(colors.navGlassTop, colors.navGlassBottom)))
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(listOf(colors.navBorderTop, colors.navBorderBottom)),
+                shape = shape
+            )
+    }
 
     Box(
         modifier = modifier
@@ -87,10 +104,7 @@ fun FloatingGlassNav(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(ViSpacing.navHeight)
-                .shadow(elevation = 10.dp, shape = shape, clip = false)
-                .clip(shape)
-                .background(bgColor)
-                .border(width = 1.dp, color = colors.navBorder, shape = shape)
+                .then(containerBg)
                 .padding(5.dp)
                 .selectableGroup()
         ) {
@@ -109,6 +123,11 @@ fun FloatingGlassNav(
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(27.dp))
                     .background(colors.navActivePill)
+                    .border(
+                        width = 0.75.dp,
+                        color = if (reducedTransparency) colors.divider else colors.navBorderTop,
+                        shape = RoundedCornerShape(27.dp)
+                    )
             )
 
             Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
@@ -161,7 +180,7 @@ fun FloatingGlassRail(
 ) {
     val colors = LocalVoiceIslandColors.current
     val reducedTransparency = LocalReducedTransparency.current
-    val bgColor = if (reducedTransparency) colors.navOpaque else colors.navGlassTint
+    val bgColor = if (reducedTransparency) colors.navOpaque else colors.navGlassTop
 
     NavigationRail(
         modifier = modifier.fillMaxHeight(),

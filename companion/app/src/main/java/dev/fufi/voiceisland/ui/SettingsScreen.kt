@@ -97,82 +97,89 @@ fun SettingsScreen(
         )
         Spacer(modifier = Modifier.height(ViSpacing.xl))
 
-        // Flache gruppierte Liste mit feinen Trennlinien (keine Karte pro Zeile).
-        SettingsNavRow(
-            title = stringResource(R.string.settings_appearance),
-            value = appearanceValue,
-            onClick = { showAppearanceSheet = true }
-        )
-        HorizontalDivider(thickness = 1.dp, color = colors.divider)
-
-        SettingsNavRow(
-            title = stringResource(R.string.settings_live_updates),
-            value = liveValue,
-            onClick = {
-                if (Build.VERSION.SDK_INT >= 36) onOpenLiveUpdateSettings() else onOpenNotificationSettings()
-            }
-        )
-        HorizontalDivider(thickness = 1.dp, color = colors.divider)
-
-        SettingsNavRow(
-            title = stringResource(R.string.settings_lockscreen),
-            value = null,
-            onClick = { showLockscreenSheet = true }
-        )
-        HorizontalDivider(thickness = 1.dp, color = colors.divider)
-
-        SettingsNavRow(
-            title = stringResource(R.string.settings_background),
-            value = stringResource(
-                if (snapshot.running) R.string.status_service_running else R.string.status_service_stopped
-            ),
-            onClick = { showBackgroundSheet = true }
-        )
-        HorizontalDivider(thickness = 1.dp, color = colors.divider)
-
-        Row(
+        // Gruppierte Einstellungsliste im ruhigen Liquid-Glass-Stil
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = ViSpacing.md),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .glassCard(shape = RoundedCornerShape(ViRadii.card), elevation = 6.dp)
+                .padding(horizontal = ViSpacing.lg, vertical = ViSpacing.xs)
         ) {
-            Column(modifier = Modifier.weight(1f).padding(end = ViSpacing.md)) {
-                Text(
-                    text = stringResource(R.string.settings_focus_title),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = colors.textPrimary
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = stringResource(R.string.settings_focus_hint),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary
+            SettingsNavRow(
+                title = stringResource(R.string.settings_appearance),
+                value = appearanceValue,
+                onClick = { showAppearanceSheet = true }
+            )
+            HorizontalDivider(thickness = 1.dp, color = colors.divider)
+
+            SettingsNavRow(
+                title = stringResource(R.string.settings_live_updates),
+                value = liveValue,
+                onClick = {
+                    if (Build.VERSION.SDK_INT >= 36) onOpenLiveUpdateSettings() else onOpenNotificationSettings()
+                }
+            )
+            HorizontalDivider(thickness = 1.dp, color = colors.divider)
+
+            SettingsNavRow(
+                title = stringResource(R.string.settings_lockscreen),
+                value = null,
+                onClick = { showLockscreenSheet = true }
+            )
+            HorizontalDivider(thickness = 1.dp, color = colors.divider)
+
+            SettingsNavRow(
+                title = stringResource(R.string.settings_background),
+                value = stringResource(
+                    if (snapshot.running) R.string.status_service_running else R.string.status_service_stopped
+                ),
+                onClick = { showBackgroundSheet = true }
+            )
+            HorizontalDivider(thickness = 1.dp, color = colors.divider)
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = ViSpacing.md),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = ViSpacing.md)) {
+                    Text(
+                        text = stringResource(R.string.settings_focus_title),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.textPrimary
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.settings_focus_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary
+                    )
+                }
+                Switch(
+                    checked = experimentalFocusEnabled,
+                    onCheckedChange = onToggleExperimentalFocus,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = colors.onAccent,
+                        checkedTrackColor = colors.accent,
+                        uncheckedThumbColor = colors.textSecondary,
+                        uncheckedTrackColor = colors.surface,
+                        uncheckedBorderColor = colors.divider
+                    )
                 )
             }
-            Switch(
-                checked = experimentalFocusEnabled,
-                onCheckedChange = onToggleExperimentalFocus,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = colors.onAccent,
-                    checkedTrackColor = colors.accent,
-                    uncheckedThumbColor = colors.textSecondary,
-                    uncheckedTrackColor = colors.surface,
-                    uncheckedBorderColor = colors.divider
-                )
+            HorizontalDivider(thickness = 1.dp, color = colors.divider)
+
+            SettingsNavRow(
+                title = stringResource(R.string.settings_diagnostics),
+                value = null,
+                onClick = onOpenDiagnostics
             )
         }
-        HorizontalDivider(thickness = 1.dp, color = colors.divider)
-
-        SettingsNavRow(
-            title = stringResource(R.string.settings_diagnostics),
-            value = null,
-            onClick = onOpenDiagnostics
-        )
 
         Spacer(modifier = Modifier.height(ViSpacing.xxl))
         Text(
-            text = "Voice Island 0.4.0",
+            text = "Voice Island 0.5.0",
             style = MaterialTheme.typography.labelMedium,
             color = colors.textSecondary
         )
@@ -457,8 +464,7 @@ fun DiagnosticsScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(ViRadii.card))
-                .background(colors.surface)
+                .glassCard(shape = RoundedCornerShape(ViRadii.card), elevation = 6.dp)
                 .padding(horizontal = ViSpacing.lg, vertical = ViSpacing.sm)
         ) {
             DiagRow(stringResource(R.string.diag_device), "${Build.MANUFACTURER} ${Build.MODEL}")
