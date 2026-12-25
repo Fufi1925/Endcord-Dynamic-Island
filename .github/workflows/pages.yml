@@ -1,10 +1,5 @@
 name: Deploy Plugin Pages
 on:
-  push:
-    branches: [main]
-    paths:
-      - "plugin/**"
-      - ".github/workflows/pages.yml"
   workflow_dispatch:
 permissions:
   contents: read

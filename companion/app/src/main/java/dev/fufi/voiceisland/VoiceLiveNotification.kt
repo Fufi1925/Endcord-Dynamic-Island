@@ -66,9 +66,9 @@ class VoiceLiveNotification(private val context: Context) {
     fun buildIdleNotification(openSettingsIntent: PendingIntent): Notification {
         ensureChannels()
         return Notification.Builder(context, IDLE_CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_phone_call)
-            .setContentTitle("Voice Island wartet auf einen Anruf")
-            .setContentText("Verbunden mit lokalem Dienst (127.0.0.1:${Protocol.DEFAULT_PORT})")
+            .setSmallIcon(R.drawable.ic_stat_voice)
+            .setContentTitle("Voice Island bereit")
+            .setContentText("Wartet auf Endcord-Anruf")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setVisibility(Notification.VISIBILITY_SECRET)
@@ -92,7 +92,7 @@ class VoiceLiveNotification(private val context: Context) {
             Notification.VISIBILITY_SECRET
         }
         val builder = Notification.Builder(context, CALL_CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_phone_call)
+            .setSmallIcon(R.drawable.ic_stat_voice)
             .setContentTitle(spec.title)
             .setContentText(spec.contentText)
             .setCategory(Notification.CATEGORY_CALL)
