@@ -1,14 +1,14 @@
 {
   "name": "Voice Island",
-  "description": "Zeigt Discord-Anrufe als Android Live Update (braucht die Begleit-App).",
+  "description": "Zeigt Discord-Voice-Channels und Anrufe als natives Android Live Update / HyperOS Island (benötigt die Begleit-App).",
   "authors": [
     {
       "name": "Fufi1925"
     }
   ],
   "main": "index.js",
-  "version": "0.1.0",
-  "hash": "3edcc26426e4aecf056206a172b0b3085dd996b54d301047712c5a84b274a136",
+  "version": "0.2.0",
+  "hash": "2c97a7cb924da61d595418e78fd8bb2e6ee5f67245fc189f3c5e76113508484e",
   "vendetta": {
     "icon": "ic_call"
   }

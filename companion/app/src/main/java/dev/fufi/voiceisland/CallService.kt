@@ -1,143 +1,405 @@
 package dev.fufi.voiceisland
 
-import android.app.*
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.os.*
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
 import org.json.JSONObject
+import java.net.BindException
+import java.security.SecureRandom
+import java.util.concurrent.CopyOnWriteArraySet
 
 class CallService : Service() {
-    private var server: LocalServer? = null
-    private val main = Handler(Looper.getMainLooper())
+    data class ServiceSnapshot(
+        val running: Boolean = false,
+        val connected: Boolean = false,
+        val connectionDetail: String = "Dienst gestoppt",
+        val activeCallTitle: String = "",
+        val activeChannelId: String = "",
+        val muted: Boolean = false,
+        val deafened: Boolean = false,
+        val isTesting: Boolean = false,
+        val isFallback: Boolean = false,
+        val hasPromotableCharacteristics: Boolean? = null,
+        val isFlagPromotedOngoing: Boolean? = null,
+        val lastError: String = ""
+    )
+
+    private lateinit var notifier: VoiceLiveNotification
     private val manager get() = getSystemService(NotificationManager::class.java)
-    private var testing = false
+    private val main = Handler(Looper.getMainLooper())
+    private var server: LocalServer? = null
+    private var dismissedChannelId: String? = null
+    private var testState: VoiceIslandSpec.CallState? = null
+    private var lastCallState: VoiceIslandSpec.CallState? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
-        manager.createNotificationChannel(NotificationChannel("idle", "Bereitschaft", NotificationManager.IMPORTANCE_MIN))
-        manager.createNotificationChannel(NotificationChannel("call", "Anruf", NotificationManager.IMPORTANCE_DEFAULT)
-            .apply { setSound(null, null); enableVibration(false) })
-        idle()
+        notifier = VoiceLiveNotification(this)
+        notifier.ensureChannels()
+        showIdle()
+        updateSnapshot { it.copy(running = true, lastError = "", connectionDetail = "Starte lokalen Server…") }
+        startServer()
+    }
+
+    private fun startServer() {
+        server?.stop()
+        server = null
         try {
-            server = LocalServer(token(this)) { state -> main.post { if (!testing) render(state) } }.also { it.start() }
+            server = LocalServer(
+                token = token(this),
+                onState = { message ->
+                    main.post {
+                        if (testState != null) return@post
+                        val parsed = parseState(message)
+                        lastCallState = parsed
+                        render(parsed)
+                    }
+                },
+                onConnection = { connected, detail ->
+                    main.post {
+                        updateSnapshot {
+                            it.copy(
+                                running = true,
+                                connected = connected,
+                                connectionDetail = detail
+                            )
+                        }
+                    }
+                }
+            ).also { it.start() }
+        } catch (e: BindException) {
+            val msg = "Port ${Protocol.DEFAULT_PORT} bereits belegt"
+            updateSnapshot { it.copy(running = false, connected = false, lastError = msg, connectionDetail = msg) }
+            stopSelf()
         } catch (e: Exception) {
+            val msg = "Serverfehler: ${e.message ?: e.javaClass.simpleName}"
+            updateSnapshot { it.copy(running = false, connected = false, lastError = msg, connectionDetail = msg) }
             stopSelf()
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val channel = intent?.getStringExtra("channelId") ?: ""
-        when (val action = intent?.action) {
-            "mute", "deafen", "leave" ->
-                if (testing) { testing = false; idle() }
-                else server?.command(action, intent.getBooleanExtra("value", true), channel)
-            "test" -> {
-                testing = true
-                render(JSONObject().put("inCall", true).put("title", "Testanruf").put("channelId", "test")
-                    .put("startedAt", System.currentTimeMillis()))
+        when (intent?.action) {
+            ACTION_MUTE -> handleControl("mute", intent.getBooleanExtra("value", true), intent.getStringExtra("channelId").orEmpty())
+            ACTION_DEAFEN -> handleControl("deafen", intent.getBooleanExtra("value", true), intent.getStringExtra("channelId").orEmpty())
+            ACTION_LEAVE -> handleControl("leave", true, intent.getStringExtra("channelId").orEmpty())
+            ACTION_DISMISSED -> {
+                val ch = intent.getStringExtra("channelId").orEmpty()
+                if (ch.isNotEmpty()) dismissedChannelId = ch
+                if (testState != null) {
+                    testState = null
+                    showIdle()
+                }
             }
-            "stop" -> { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
+            ACTION_TEST -> startTestCall()
+            ACTION_TEST_STOP -> stopTestCall()
+            ACTION_RELOAD_TOKEN -> {
+                dismissedChannelId = null
+                startServer()
+            }
+            ACTION_REFRESH -> {
+                render(testState ?: lastCallState)
+            }
+            ACTION_STOP -> {
+                testState = null
+                lastCallState = null
+                dismissedChannelId = null
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                notifier.cancel(VoiceLiveNotification.CALL_ID)
+                notifier.cancel(VoiceLiveNotification.IDLE_ID)
+                stopSelf()
+                return START_NOT_STICKY
+            }
         }
         return START_STICKY
     }
 
+    private fun handleControl(action: String, value: Boolean, channelId: String) {
+        val testing = testState
+        if (testing != null) {
+            when (action) {
+                "mute" -> {
+                    testState = testing.copy(muted = value, selfMuted = value)
+                    render(testState)
+                }
+                "deafen" -> {
+                    testState = testing.copy(
+                        deafened = value,
+                        selfDeafened = value,
+                        muted = if (value) true else testing.selfMuted
+                    )
+                    render(testState)
+                }
+                "leave" -> stopTestCall()
+            }
+            return
+        }
+        server?.command(action, value, channelId)
+    }
+
+    private fun startTestCall() {
+        dismissedChannelId = null
+        testState = VoiceIslandSpec.CallState(
+            inCall = true,
+            channelId = "test-channel",
+            kind = "guild",
+            title = "Testanruf · Voice Island",
+            muted = false,
+            deafened = false,
+            selfMuted = false,
+            selfDeafened = false,
+            startedAt = System.currentTimeMillis(),
+            showDuration = true,
+            showMicStatus = true,
+            showMute = true,
+            showDeafen = true,
+            showLeave = true,
+            lockscreenPublic = true,
+            allowFallback = true
+        )
+        render(testState)
+    }
+
+    private fun stopTestCall() {
+        testState = null
+        render(lastCallState)
+    }
+
     override fun onDestroy() {
         server?.stop()
+        server = null
         main.removeCallbacksAndMessages(null)
-        manager.cancel(CALL_ID)
+        notifier.cancel(VoiceLiveNotification.CALL_ID)
+        updateSnapshot {
+            ServiceSnapshot(
+                running = false,
+                connected = false,
+                connectionDetail = "Dienst gestoppt",
+                lastError = it.lastError
+            )
+        }
         super.onDestroy()
     }
 
-    private fun foreground(id: Int, notification: Notification) {
-        if (Build.VERSION.SDK_INT >= 34)
+    private fun startForegroundCompat(id: Int, notification: Notification) {
+        if (Build.VERSION.SDK_INT >= 34) {
             startForeground(id, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        else startForeground(id, notification)
+        } else {
+            startForeground(id, notification)
+        }
     }
 
-    private fun idle() {
-        foreground(IDLE_ID, Notification.Builder(this, "idle")
-            .setSmallIcon(android.R.drawable.stat_sys_phone_call)
-            .setContentTitle("Voice Island wartet auf einen Anruf")
-            .setContentIntent(activity(Intent(this, MainActivity::class.java)))
-            .build())
-        manager.cancel(CALL_ID)
+    private fun showIdle() {
+        val openSettings = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        startForegroundCompat(VoiceLiveNotification.IDLE_ID, notifier.buildIdleNotification(openSettings))
+        notifier.cancel(VoiceLiveNotification.CALL_ID)
+        updateSnapshot {
+            it.copy(
+                activeCallTitle = "",
+                activeChannelId = "",
+                muted = false,
+                deafened = false,
+                isTesting = testState != null,
+                isFallback = false,
+                hasPromotableCharacteristics = null,
+                isFlagPromotedOngoing = null
+            )
+        }
     }
 
-    private fun activity(intent: Intent) =
-        PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    private fun servicePendingIntent(action: String, reqCode: Int, value: Boolean, channelId: String): PendingIntent {
+        val intent = Intent(this, CallService::class.java)
+            .setAction(action)
+            .putExtra("value", value)
+            .putExtra("channelId", channelId)
+        return PendingIntent.getService(
+            this,
+            reqCode,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+    }
 
-    private fun action(name: String, value: Boolean, channel: String): PendingIntent =
-        PendingIntent.getService(this, listOf("mute", "deafen", "leave").indexOf(name) + 1,
-            Intent(this, CallService::class.java).setAction(name)
-                .putExtra("value", value).putExtra("channelId", channel),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-
-    private fun endcord(): Intent {
+    private fun endcordLaunchIntent(): PendingIntent {
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val app = packageManager.queryIntentActivities(launcher, 0)
-            .firstOrNull { it.loadLabel(packageManager).toString().equals("Endcord", true) }
-        val name = app?.activityInfo?.packageName ?: "com.discord"
-        return packageManager.getLaunchIntentForPackage(name) ?: Intent(this, MainActivity::class.java)
+        val activities = runCatching { packageManager.queryIntentActivities(launcher, 0) }.getOrDefault(emptyList())
+        val match = activities.firstOrNull {
+            it.loadLabel(packageManager).toString().equals("Endcord", ignoreCase = true)
+        } ?: activities.firstOrNull {
+            it.activityInfo.packageName.contains("endcord", ignoreCase = true)
+        }
+        val pkg = match?.activityInfo?.packageName ?: "com.discord"
+        val target = packageManager.getLaunchIntentForPackage(pkg) ?: Intent(this, MainActivity::class.java)
+        return PendingIntent.getActivity(
+            this,
+            10,
+            target,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
     }
 
-    private fun render(state: JSONObject?) {
-        if (state == null || !state.optBoolean("inCall")) { idle(); return }
-        val promotable = Build.VERSION.SDK_INT >= 36 && manager.canPostPromotedNotifications()
-        if (!promotable && !state.optBoolean("fallback", true)) { idle(); return }
-
-        val channel = state.optString("channelId")
-        val muted = state.optBoolean("muted")
-        val deafened = state.optBoolean("deafened")
-        val title = state.optString("title", "Discord-Anruf")
-        val visibility = if (state.optBoolean("lockscreen", true)) Notification.VISIBILITY_PUBLIC
-            else Notification.VISIBILITY_SECRET
-        val builder = Notification.Builder(this, "call")
-            .setSmallIcon(android.R.drawable.stat_sys_phone_call)
-            .setContentTitle(title)
-            .setContentText(if (!state.optBoolean("micStatus", true)) "Im Anruf"
-                else if (deafened) "Taub und stumm" else if (muted) "Mikrofon stumm" else "Mikrofon an")
-            .setCategory(Notification.CATEGORY_CALL)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setVisibility(visibility)
-            .setContentIntent(activity(endcord()))
-            .setShowWhen(state.optBoolean("duration", true))
-            .setUsesChronometer(state.optBoolean("duration", true))
-            .setWhen(state.optLong("startedAt", System.currentTimeMillis()))
-        builder.addExtras(Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
-
-        fun button(label: String, intent: PendingIntent) {
-            val b = Notification.Action.Builder(null, label, intent)
-            if (Build.VERSION.SDK_INT >= 31) b.setAuthenticationRequired(true)
-            builder.addAction(b.build())
+    private fun render(state: VoiceIslandSpec.CallState?) {
+        if (state == null || !state.inCall) {
+            dismissedChannelId = null
+            showIdle()
+            return
         }
-        if (state.optBoolean("mute", true))
-            button(if (muted) "Unmute" else "Mute", action("mute", !muted, channel))
-        if (state.optBoolean("deafen", true))
-            button(if (deafened) "Undeafen" else "Deafen", action("deafen", !deafened, channel))
-
-        // CallStyle bringt die Auflegen-Taste selbst mit; ohne diese Taste normale Vorlage
-        if (state.optBoolean("leave", true)) {
-            val person = Person.Builder().setName(title).setImportant(true).build()
-            builder.style = Notification.CallStyle.forOngoingCall(person, action("leave", true, channel))
+        if (dismissedChannelId != null && dismissedChannelId != state.channelId) {
+            dismissedChannelId = null
         }
-        foreground(CALL_ID, builder.build())
-        manager.cancel(IDLE_ID)
+
+        val canPromote = notifier.canPostPromoted()
+        val spec = VoiceIslandSpec.buildNotificationSpec(
+            state = state,
+            canPromote = canPromote,
+            dismissedChannelId = dismissedChannelId
+        )
+        if (spec == null) {
+            showIdle()
+            return
+        }
+
+        val mutePi = if (spec.showMute) servicePendingIntent(ACTION_MUTE, 1, spec.muteTargetValue, spec.channelId) else null
+        val deafenPi = if (spec.showDeafen) servicePendingIntent(ACTION_DEAFEN, 2, spec.deafenTargetValue, spec.channelId) else null
+        val leavePi = if (spec.showLeave) servicePendingIntent(ACTION_LEAVE, 3, true, spec.channelId) else null
+        val deletePi = servicePendingIntent(ACTION_DISMISSED, 4, true, spec.channelId)
+
+        val notification = notifier.buildCallNotification(
+            spec = spec,
+            openAppIntent = endcordLaunchIntent(),
+            deleteIntent = deletePi,
+            muteIntent = mutePi,
+            deafenIntent = deafenPi,
+            leaveIntent = leavePi,
+            experimentalHyperOsFocus = isExperimentalFocusEnabled(this)
+        )
+
+        startForegroundCompat(VoiceLiveNotification.CALL_ID, notification)
+        notifier.cancel(VoiceLiveNotification.IDLE_ID)
+
+        // System-Status leicht verzögert auslesen, damit FLAG_PROMOTED_ONGOING vom System gesetzt ist
+        val postedDiag = notifier.inspectPromotion(notification)
+        updateSnapshot {
+            it.copy(
+                activeCallTitle = spec.title,
+                activeChannelId = spec.channelId,
+                muted = state.muted,
+                deafened = state.deafened,
+                isTesting = testState != null,
+                isFallback = spec.isFallback,
+                hasPromotableCharacteristics = postedDiag.hasPromotableCharacteristics,
+                isFlagPromotedOngoing = postedDiag.isFlagPromotedOngoing
+            )
+        }
+        main.postDelayed({
+            val active = runCatching {
+                manager.activeNotifications.firstOrNull { it.id == VoiceLiveNotification.CALL_ID }?.notification
+            }.getOrNull() ?: return@postDelayed
+            val diag = notifier.inspectPromotion(active)
+            updateSnapshot {
+                it.copy(
+                    hasPromotableCharacteristics = diag.hasPromotableCharacteristics ?: it.hasPromotableCharacteristics,
+                    isFlagPromotedOngoing = diag.isFlagPromotedOngoing
+                )
+            }
+        }, 350L)
+    }
+
+    private fun parseState(message: JSONObject?): VoiceIslandSpec.CallState? {
+        if (message == null || !message.optBoolean("inCall")) return null
+        val muted = message.optBoolean("muted")
+        val deafened = message.optBoolean("deafened")
+        return VoiceIslandSpec.CallState(
+            inCall = true,
+            channelId = message.optString("channelId"),
+            kind = message.optString("kind", "guild"),
+            title = message.optString("title", "Discord-Anruf"),
+            muted = muted,
+            deafened = deafened,
+            selfMuted = message.optBoolean("selfMuted", muted),
+            selfDeafened = message.optBoolean("selfDeafened", deafened),
+            serverMuted = message.optBoolean("serverMuted", false),
+            serverDeafened = message.optBoolean("serverDeafened", false),
+            startedAt = message.optLong("startedAt", System.currentTimeMillis()),
+            showDuration = message.optBoolean("duration", true),
+            showMicStatus = message.optBoolean("micStatus", true),
+            showMute = message.optBoolean("mute", true),
+            showDeafen = message.optBoolean("deafen", true),
+            showLeave = message.optBoolean("leave", true),
+            lockscreenPublic = message.optBoolean("lockscreen", true),
+            allowFallback = message.optBoolean("fallback", true)
+        )
     }
 
     companion object {
-        private const val IDLE_ID = 1
-        private const val CALL_ID = 2
+        const val ACTION_MUTE = "dev.fufi.voiceisland.MUTE"
+        const val ACTION_DEAFEN = "dev.fufi.voiceisland.DEAFEN"
+        const val ACTION_LEAVE = "dev.fufi.voiceisland.LEAVE"
+        const val ACTION_DISMISSED = "dev.fufi.voiceisland.DISMISSED"
+        const val ACTION_TEST = "dev.fufi.voiceisland.TEST"
+        const val ACTION_TEST_STOP = "dev.fufi.voiceisland.TEST_STOP"
+        const val ACTION_RELOAD_TOKEN = "dev.fufi.voiceisland.RELOAD_TOKEN"
+        const val ACTION_REFRESH = "dev.fufi.voiceisland.REFRESH"
+        const val ACTION_STOP = "dev.fufi.voiceisland.STOP"
+
+        private const val PREFS = "pairing"
+        private const val KEY_TOKEN = "token"
+        private const val KEY_EXPERIMENTAL_FOCUS = "experimental_hyperos_focus"
+
+        @Volatile
+        var currentSnapshot: ServiceSnapshot = ServiceSnapshot()
+            private set
+
+        private val listeners = CopyOnWriteArraySet<(ServiceSnapshot) -> Unit>()
+
+        fun addStatusListener(listener: (ServiceSnapshot) -> Unit) {
+            listeners.add(listener)
+            listener(currentSnapshot)
+        }
+
+        fun removeStatusListener(listener: (ServiceSnapshot) -> Unit) {
+            listeners.remove(listener)
+        }
+
+        private fun updateSnapshot(transform: (ServiceSnapshot) -> ServiceSnapshot) {
+            val next = transform(currentSnapshot)
+            currentSnapshot = next
+            listeners.forEach { it(next) }
+        }
 
         fun token(context: Context): String {
-            val prefs = context.getSharedPreferences("pairing", MODE_PRIVATE)
-            return prefs.getString("token", null) ?: ByteArray(16)
-                .also { java.security.SecureRandom().nextBytes(it) }
+            val prefs = context.getSharedPreferences(PREFS, MODE_PRIVATE)
+            return prefs.getString(KEY_TOKEN, null) ?: generateAndSaveToken(context)
+        }
+
+        fun generateAndSaveToken(context: Context): String {
+            val next = ByteArray(16)
+                .also { SecureRandom().nextBytes(it) }
                 .joinToString("") { "%02x".format(it) }
-                .also { prefs.edit().putString("token", it).apply() }
+            context.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_TOKEN, next).apply()
+            return next
+        }
+
+        fun isExperimentalFocusEnabled(context: Context): Boolean =
+            context.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_EXPERIMENTAL_FOCUS, false)
+
+        fun setExperimentalFocusEnabled(context: Context, enabled: Boolean) {
+            context.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_EXPERIMENTAL_FOCUS, enabled).apply()
         }
     }
 }
