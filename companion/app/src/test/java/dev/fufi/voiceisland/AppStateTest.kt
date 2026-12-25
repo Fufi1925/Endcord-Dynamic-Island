@@ -63,8 +63,8 @@ class AppStateTest {
     fun formatsElapsedDurationWithTabularZeroPadding() {
         assertEquals("00:00", AppState.formatElapsedDuration(0L, 10_000L))
         assertEquals("00:05", AppState.formatElapsedDuration(1_000L, 6_000L))
-        assertEquals("04:28", AppState.formatElapsedDuration(0L, 268_000L))
-        assertEquals("1:02:03", AppState.formatElapsedDuration(0L, 3_723_000L))
+        assertEquals("04:28", AppState.formatElapsedDuration(1_000L, 269_000L))
+        assertEquals("1:02:03", AppState.formatElapsedDuration(1_000L, 3_724_000L))
         assertEquals("00:00", AppState.formatElapsedDuration(50_000L, 10_000L))
     }
 
