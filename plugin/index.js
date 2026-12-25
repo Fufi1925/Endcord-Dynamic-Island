@@ -712,13 +712,27 @@
       dark = RN.Appearance.getColorScheme() !== "light";
     }
     return {
-      text: dark ? "#f2f3f5" : "#060607",
-      muted: dark ? "#b5bac1" : "#4e5058",
-      card: dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.05)",
-      border: dark ? "rgba(255,255,255,0.14)" : "rgba(0,0,0,0.14)",
-      accent: "#5865f2",
-      danger: "#da373c"
+      dark: dark,
+      text: dark ? "#f5f7ff" : "#101322",
+      muted: dark ? "#a8b0c8" : "#555d74",
+      card: dark ? "rgba(255,255,255,0.07)" : "rgba(255,255,255,0.78)",
+      hero: dark ? "rgba(94,114,255,0.14)" : "rgba(79,99,255,0.08)",
+      input: dark ? "rgba(0,0,0,0.28)" : "rgba(236,239,247,0.92)",
+      border: dark ? "rgba(255,255,255,0.14)" : "rgba(16,24,40,0.12)",
+      borderStrong: dark ? "rgba(115,130,255,0.45)" : "rgba(79,99,255,0.32)",
+      pillBg: dark ? "rgba(255,255,255,0.10)" : "rgba(16,24,40,0.06)",
+      accent: "#5e72ff",
+      ok: dark ? "#2ad182" : "#15a362",
+      warn: dark ? "#ffb02e" : "#d98200",
+      danger: dark ? "#ff5468" : "#d93848"
     };
+  }
+
+  function statusDotColor(c) {
+    if (statusText === "Verbunden") return c.ok;
+    if (statusText.indexOf("Fehler") === 0 || statusText.indexOf("Nicht kompatibel") === 0 || statusText.indexOf("blockiert") >= 0) return c.danger;
+    if (statusText.indexOf("fehlt") >= 0 || statusText.indexOf("nicht überein") >= 0 || statusText.indexOf("nicht erreichbar") >= 0 || statusText.indexOf("Verbinde") === 0) return c.warn;
+    return c.muted;
   }
 
   function Settings() {
@@ -745,6 +759,7 @@
     }, []);
 
     var c = resolveThemeColors(RN);
+    var dot = statusDotColor(c);
 
     function setSetting(key, value) {
       s[key] = value;
@@ -764,21 +779,24 @@
       update();
     }
 
-    function renderButton(label, onPress, bg) {
+    function renderButton(label, onPress, bg, textColor, borderColor) {
       return h(
         RN.Pressable || RN.TouchableOpacity,
         {
           onPress: onPress,
           style: {
             backgroundColor: bg || c.accent,
-            borderRadius: 8,
-            paddingVertical: 10,
-            paddingHorizontal: 14,
+            borderColor: borderColor || "rgba(255,255,255,0.22)",
+            borderWidth: 1,
+            borderRadius: 999,
+            paddingVertical: 11,
+            paddingHorizontal: 16,
             alignItems: "center",
-            marginTop: 8
+            justifyContent: "center",
+            marginTop: 10
           }
         },
-        h(RN.Text, { style: { color: "#ffffff", fontWeight: "600" } }, label)
+        h(RN.Text, { style: { color: textColor || "#ffffff", fontWeight: "700", fontSize: 13 } }, label)
       );
     }
 
@@ -788,23 +806,44 @@
         {
           key: "status",
           style: {
-            backgroundColor: c.card,
-            borderColor: c.border,
+            backgroundColor: c.hero,
+            borderColor: c.borderStrong,
             borderWidth: 1,
-            borderRadius: 10,
-            padding: 12,
+            borderRadius: 24,
+            padding: 18,
             marginBottom: 14
           }
         },
-        h(RN.Text, { style: { color: c.text, fontWeight: "700", fontSize: 15, marginBottom: 4 } }, "Voice Island · Status"),
-        h(RN.Text, { style: { color: c.text } }, statusText),
+        h(
+          RN.View,
+          { style: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 } },
+          h(RN.Text, { style: { color: c.text, fontWeight: "800", fontSize: 19 } }, "Voice Island"),
+          h(
+            RN.View,
+            {
+              style: {
+                flexDirection: "row",
+                alignItems: "center",
+                backgroundColor: c.pillBg,
+                borderColor: c.border,
+                borderWidth: 1,
+                borderRadius: 999,
+                paddingHorizontal: 10,
+                paddingVertical: 5
+              }
+            },
+            h(RN.View, { style: { width: 7, height: 7, borderRadius: 4, backgroundColor: dot, marginRight: 6 } }),
+            h(RN.Text, { style: { color: c.text, fontSize: 11, fontWeight: "700" } }, statusText === "Verbunden" ? "Live" : running ? "Bereit" : "Aus")
+          )
+        ),
+        h(RN.Text, { style: { color: c.text, fontSize: 14, fontWeight: "600" } }, statusText),
         lastError
-          ? h(RN.Text, { style: { color: c.muted, fontSize: 12, marginTop: 4 } }, "Letzte Meldung: " + lastError)
+          ? h(RN.Text, { style: { color: c.muted, fontSize: 12, marginTop: 4 } }, "Meldung: " + lastError)
           : null,
         lastConnectedAt
           ? h(RN.Text, { style: { color: c.muted, fontSize: 12, marginTop: 4 } }, "Zuletzt verbunden: " + new Date(lastConnectedAt).toLocaleTimeString())
           : null,
-        renderButton("Jetzt neu verbinden", reconnectNow, c.accent)
+        renderButton("Neu verbinden", reconnectNow, c.accent, "#ffffff", "rgba(255,255,255,0.28)")
       ),
       h(
         RN.View,
@@ -814,20 +853,22 @@
             backgroundColor: c.card,
             borderColor: c.border,
             borderWidth: 1,
-            borderRadius: 10,
-            padding: 12,
+            borderRadius: 22,
+            padding: 16,
             marginBottom: 14
           }
         },
-        h(RN.Text, { style: { color: c.text, fontWeight: "700", fontSize: 15, marginBottom: 4 } }, "Kopplung (Begleit-App)"),
-        h(RN.Text, { style: { color: c.muted, fontSize: 12, marginBottom: 8 } }, "Nur lokal über 127.0.0.1:" + PORT + " mit HMAC-SHA256. Keine Discord-Tokens."),
+        h(RN.Text, { style: { color: c.muted, fontWeight: "700", fontSize: 11, letterSpacing: 0.7, marginBottom: 4 } }, "KOPPLUNG"),
+        h(RN.Text, { style: { color: c.muted, fontSize: 12, marginBottom: 10 } }, "Nur lokal über 127.0.0.1:" + PORT + " · HMAC-SHA256 · Kein Token."),
         h(RN.TextInput, {
           style: {
             color: c.text,
+            backgroundColor: c.input,
             borderWidth: 1,
             borderColor: c.border,
-            borderRadius: 8,
-            padding: 10
+            borderRadius: 14,
+            paddingVertical: 11,
+            paddingHorizontal: 14
           },
           placeholder: "Kopplungscode aus der Begleit-App",
           placeholderTextColor: c.muted,
@@ -837,7 +878,7 @@
           value: s.token || "",
           onChangeText: function (v) { setSetting("token", v); }
         }),
-        renderButton(showToken ? "Code verbergen" : "Code anzeigen", function () { setShowToken(!showToken); }, "#4e5058")
+        renderButton(showToken ? "Code verbergen" : "Code anzeigen", function () { setShowToken(!showToken); }, c.pillBg, c.text, c.border)
       )
     ];
 
@@ -846,11 +887,11 @@
       var rows = [
         h(RN.Text, {
           key: "hdr",
-          style: { color: c.muted, fontWeight: "700", fontSize: 12, textTransform: "uppercase", marginBottom: 6 }
+          style: { color: c.muted, fontWeight: "700", fontSize: 11, letterSpacing: 0.7, textTransform: "uppercase", marginBottom: 6 }
         }, group.title)
       ];
       for (var r = 0; r < group.items.length; r++) {
-        (function (item) {
+        (function (item, idx) {
           rows.push(
             h(
               RN.View,
@@ -859,15 +900,15 @@
                 style: {
                   flexDirection: "row",
                   alignItems: "center",
-                  paddingVertical: 8,
-                  borderTopWidth: r === 0 ? 0 : 1,
+                  paddingVertical: 10,
+                  borderTopWidth: idx === 0 ? 0 : 1,
                   borderTopColor: c.border
                 }
               },
               h(
                 RN.View,
-                { style: { flex: 1, paddingRight: 10 } },
-                h(RN.Text, { style: { color: c.text, fontSize: 14, fontWeight: "500" } }, item[1]),
+                { style: { flex: 1, paddingRight: 12 } },
+                h(RN.Text, { style: { color: c.text, fontSize: 14, fontWeight: "600" } }, item[1]),
                 h(RN.Text, { style: { color: c.muted, fontSize: 12, marginTop: 2 } }, item[2])
               ),
               h(RN.Switch, {
@@ -876,7 +917,7 @@
               })
             )
           );
-        })(group.items[r]);
+        })(group.items[r], r);
       }
       children.push(
         h(
@@ -887,8 +928,8 @@
               backgroundColor: c.card,
               borderColor: c.border,
               borderWidth: 1,
-              borderRadius: 10,
-              padding: 12,
+              borderRadius: 22,
+              padding: 16,
               marginBottom: 14
             }
           },
@@ -898,7 +939,7 @@
     }
 
     children.push(
-      renderButton("Standardeinstellungen wiederherstellen", resetDefaults, c.danger)
+      renderButton("Standardwerte wiederherstellen", resetDefaults, "rgba(255,84,104,0.14)", c.danger, c.danger)
     );
 
     return h(

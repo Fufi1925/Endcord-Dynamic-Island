@@ -1,4 +1,4 @@
-# Endcord Voice Island (v0.2.0)
+# Endcord Voice Island (v0.3.0)
 
 Zeigt Discord-Voice-Channels und Anrufe aus **Endcord Mobile Next** als natives **Android 16/17 Live Update** (Promoted Ongoing Notification) an — auf Xiaomi/POCO mit HyperOS 3.1+/4 nach Systemrichtlinien für die native **Dynamic Island / Super Island**.
 
@@ -63,6 +63,7 @@ https://raw.githubusercontent.com/Fufi1925/Endcord-Dynamic-Island/main/plugin/
 - **Kanalgebundene, idempotente Befehle:** Verhindert doppeltes Umschalten und verwirft veraltete Befehle nach einem Channel-Wechsel.
 - **Gesprächsdauer & Channel-Name:** Chronometer ab Erkennung des Calls (wird beim Channel-Wechsel zurückgesetzt), Anzeige von Server-/Channel-Namen oder Gesprächspartnern.
 - **Endcord öffnen:** Tippen auf die Benachrichtigung/Island öffnet Endcord (Sucht Label „Endcord“, Paketname mit `endcord`, sonst `com.discord`).
+- **Moderne Glass-App (`v0.3.0`):** Edge-to-Edge-Oberfläche im Frosted-Glass-Look (Dark Obsidian & Light Pearl), adaptives App-Icon, monochromes Waveform-Benachrichtigungs-Icon, weiche Blur-Orbs per `RenderEffect` (API 31+), animierte Statusübergänge, Live-Chronometer & Inline-Steuerung (Mute/Deafen/Verlassen) im Hero-Bereich, Ein-Klick-Kopieren für Kopplungscode und Plugin-Link sowie einklappbare Diagnose.
 - **Hintergrund & Sperrbildschirm:** Foreground Service (`specialUse`), `VISIBILITY_PUBLIC`/`VISIBILITY_SECRET` umschaltbar; Aktions-Buttons verlangen ab Android 12 (`setAuthenticationRequired(true)`) das Entsperren.
 - **Respektiert manuelles Wegwischen:** `setDeleteIntent` verhindert sofortiges Wiederaufpoppen für denselben Channel.
 - **Sauberes Cleanup:** Beim Deaktivieren/Entladen des Plugins werden alle Flux-Abos, Store-Listener, Timer und der WebSocket sauber entfernt und `inCall: false` gemeldet.
