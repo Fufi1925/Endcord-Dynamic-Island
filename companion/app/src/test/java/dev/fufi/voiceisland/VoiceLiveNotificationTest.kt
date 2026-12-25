@@ -61,13 +61,13 @@ class VoiceLiveNotificationTest {
 
         val deaf = open.copy(muted = true, deafened = true, selfMuted = true, selfDeafened = true)
         val deafSpec = VoiceIslandSpec.buildNotificationSpec(deaf, canPromote = true)!!
-        assertEquals("Taub und stumm", deafSpec.contentText)
-        assertEquals("Taub", deafSpec.shortCriticalText)
+        assertEquals("Audio deaktiviert", deafSpec.contentText)
+        assertEquals("Audio aus", deafSpec.shortCriticalText)
         assertEquals("Undeafen", deafSpec.deafenLabel)
         assertFalse(deafSpec.deafenTargetValue)
 
         val serverBoth = open.copy(muted = true, deafened = true, serverMuted = true, serverDeafened = true)
-        assertEquals("Vom Server taub & stumm", VoiceIslandSpec.formatMicStatus(serverBoth))
+        assertEquals("Audio & Mikrofon vom Server deaktiviert", VoiceIslandSpec.formatMicStatus(serverBoth))
     }
 
     @Test

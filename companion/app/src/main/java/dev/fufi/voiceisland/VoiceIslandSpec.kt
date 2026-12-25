@@ -63,17 +63,17 @@ object VoiceIslandSpec {
     fun formatMicStatus(state: CallState): String {
         if (!state.showMicStatus) return "Im Anruf"
         return when {
-            state.serverDeafened && state.serverMuted -> "Vom Server taub & stumm"
-            state.serverDeafened -> "Vom Server taubgestellt"
+            state.serverDeafened && state.serverMuted -> "Audio & Mikrofon vom Server deaktiviert"
+            state.serverDeafened -> "Audio vom Server deaktiviert"
             state.serverMuted -> "Vom Server stummgeschaltet"
-            state.deafened -> "Taub und stumm"
+            state.deafened -> "Audio deaktiviert"
             state.muted -> "Mikrofon stumm"
             else -> "Mikrofon an"
         }
     }
 
     fun formatShortCriticalText(state: CallState): String = when {
-        state.serverDeafened || state.deafened -> "Taub"
+        state.serverDeafened || state.deafened -> "Audio aus"
         state.serverMuted || state.muted -> "Stumm"
         state.kind == "dm" -> "Anruf"
         state.kind == "group" -> "Gruppe"

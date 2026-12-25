@@ -378,6 +378,8 @@ class CallService : Service() {
         private const val PREFS = "pairing"
         private const val KEY_TOKEN = "token"
         private const val KEY_EXPERIMENTAL_FOCUS = "experimental_hyperos_focus"
+        private const val KEY_APPEARANCE_MODE = "appearance_mode"
+        private const val KEY_REDUCED_TRANSPARENCY = "reduced_transparency"
 
         @Volatile
         var currentSnapshot: ServiceSnapshot = ServiceSnapshot()
@@ -418,6 +420,20 @@ class CallService : Service() {
 
         fun setExperimentalFocusEnabled(context: Context, enabled: Boolean) {
             context.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_EXPERIMENTAL_FOCUS, enabled).apply()
+        }
+
+        fun appearanceMode(context: Context): String =
+            context.getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_APPEARANCE_MODE, "system") ?: "system"
+
+        fun setAppearanceMode(context: Context, mode: String) {
+            context.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_APPEARANCE_MODE, mode).apply()
+        }
+
+        fun isReducedTransparency(context: Context): Boolean =
+            context.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_REDUCED_TRANSPARENCY, false)
+
+        fun setReducedTransparency(context: Context, enabled: Boolean) {
+            context.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_REDUCED_TRANSPARENCY, enabled).apply()
         }
     }
 }

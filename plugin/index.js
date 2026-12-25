@@ -672,36 +672,31 @@
 
   var SETTING_GROUPS = [
     {
-      title: "Allgemein",
+      title: "Anzeige",
       items: [
-        ["enabled", "Dynamic Island aktivieren", "Schaltet die Anzeige von Voice-Calls ein oder aus."]
-      ]
-    },
-    {
-      title: "Anruftypen",
-      items: [
-        ["guild", "Server-Voice-Channels", "Normale Voice- und Stage-Channels auf Servern."],
+        ["enabled", "Voice Island aktivieren", "Zeigt laufende Voice-Anrufe als Live Update an."],
+        ["guild", "Server-Voice-Channels", "Voice- und Stage-Channels auf Servern."],
         ["dm", "Private Anrufe", "Direktanrufe (DM-Calls)."],
-        ["group", "Gruppenanrufe", "Anrufe in Gruppen-DMs."]
+        ["group", "Gruppenanrufe", "Anrufe in Gruppen-DMs."],
+        ["duration", "Gesprächsdauer", "Zählt ab Erkennung des Anrufs."],
+        ["channelName", "Channel-Name", "Zeigt den Namen des Channels oder Gesprächspartners."],
+        ["micStatus", "Mikrofonstatus", "Zeigt an, ob Mikrofon an, stumm oder Audio deaktiviert ist."]
       ]
     },
     {
-      title: "Anzeige & Tasten",
+      title: "Anrufsteuerung",
       items: [
-        ["duration", "Gesprächsdauer anzeigen", "Zählt ab Erkennung des aktuellen Anrufs."],
-        ["channelName", "Channel-Namen anzeigen", "Blendet den Namen des Channels oder Gesprächspartners aus, wenn deaktiviert."],
-        ["micStatus", "Mikrofonstatus anzeigen", "Zeigt an, ob Mikrofon an, stumm oder taub ist."],
-        ["mute", "Mute-Schaltfläche anzeigen", "Echtes Stummschalten (kein FakeMute)."],
-        ["deafen", "Deafen-Schaltfläche anzeigen", "Echtes Taubstellen des Tons."],
-        ["leave", "Call-verlassen-Schaltfläche anzeigen", "Verlässt den aktuellen Voice-Channel (nutzt CallStyle)."]
+        ["mute", "Mute-Taste", "Echtes Stummschalten."],
+        ["deafen", "Deafen-Taste", "Audio deaktivieren."],
+        ["leave", "Auflegen-Taste", "Verlässt den aktuellen Voice-Channel (nutzt CallStyle)."],
+        ["lockscreen", "Sperrbildschirm", "Aktionen erfordern ab Android 12 eine Entsperrung."]
       ]
     },
     {
-      title: "System & Diagnose",
+      title: "Diagnose",
       items: [
-        ["lockscreen", "Sperrbildschirm-Unterstützung", "Sichtbarkeit auf dem Sperrbildschirm (Aktionen verlangen Entsperren)."],
-        ["fallback", "Benachrichtigungs-Fallback", "Normale interaktive Benachrichtigung, wenn Live Updates blockiert sind."],
-        ["debug", "Debug-Modus", "Protokolliert Ereignisse im Endcord-Log."]
+        ["fallback", "Benachrichtigungs-Fallback", "Normale Benachrichtigung, falls Live Updates blockiert sind."],
+        ["debug", "Debug-Modus", "Schreibt Ereignisse ins Endcord-Log (ohne Kopplungscode)."]
       ]
     }
   ];
@@ -713,18 +708,17 @@
     }
     return {
       dark: dark,
-      text: dark ? "#f5f7ff" : "#101322",
-      muted: dark ? "#a8b0c8" : "#555d74",
-      card: dark ? "rgba(255,255,255,0.07)" : "rgba(255,255,255,0.78)",
-      hero: dark ? "rgba(94,114,255,0.14)" : "rgba(79,99,255,0.08)",
-      input: dark ? "rgba(0,0,0,0.28)" : "rgba(236,239,247,0.92)",
-      border: dark ? "rgba(255,255,255,0.14)" : "rgba(16,24,40,0.12)",
-      borderStrong: dark ? "rgba(115,130,255,0.45)" : "rgba(79,99,255,0.32)",
-      pillBg: dark ? "rgba(255,255,255,0.10)" : "rgba(16,24,40,0.06)",
-      accent: "#5e72ff",
-      ok: dark ? "#2ad182" : "#15a362",
-      warn: dark ? "#ffb02e" : "#d98200",
-      danger: dark ? "#ff5468" : "#d93848"
+      bg: dark ? "#101216" : "#F5F6F8",
+      surface: dark ? "#1C2026" : "#FFFFFF",
+      text: dark ? "#F3F4F6" : "#17191E",
+      secondary: dark ? "#AEB5C0" : "#535B68",
+      accent: dark ? "#C1C9FF" : "#4654B8",
+      onAccent: dark ? "#191D33" : "#FFFFFF",
+      ok: dark ? "#69D6A0" : "#176B45",
+      warn: dark ? "#E7C27D" : "#8C5B00",
+      danger: dark ? "#FF909A" : "#A62939",
+      divider: dark ? "#30353F" : "#DDE1E7",
+      input: dark ? "#101216" : "#F5F6F8"
     };
   }
 
@@ -732,7 +726,7 @@
     if (statusText === "Verbunden") return c.ok;
     if (statusText.indexOf("Fehler") === 0 || statusText.indexOf("Nicht kompatibel") === 0 || statusText.indexOf("blockiert") >= 0) return c.danger;
     if (statusText.indexOf("fehlt") >= 0 || statusText.indexOf("nicht überein") >= 0 || statusText.indexOf("nicht erreichbar") >= 0 || statusText.indexOf("Verbinde") === 0) return c.warn;
-    return c.muted;
+    return c.secondary;
   }
 
   function Settings() {
@@ -784,112 +778,95 @@
         RN.Pressable || RN.TouchableOpacity,
         {
           onPress: onPress,
+          accessibilityRole: "button",
           style: {
+            minHeight: 48,
             backgroundColor: bg || c.accent,
-            borderColor: borderColor || "rgba(255,255,255,0.22)",
-            borderWidth: 1,
-            borderRadius: 999,
-            paddingVertical: 11,
+            borderColor: borderColor || "transparent",
+            borderWidth: borderColor ? 1 : 0,
+            borderRadius: 16,
+            paddingVertical: 12,
             paddingHorizontal: 16,
             alignItems: "center",
             justifyContent: "center",
-            marginTop: 10
+            marginTop: 12
           }
         },
-        h(RN.Text, { style: { color: textColor || "#ffffff", fontWeight: "700", fontSize: 13 } }, label)
+        h(RN.Text, { style: { color: textColor || c.onAccent, fontWeight: "600", fontSize: 15 } }, label)
       );
     }
 
+    function sectionHeader(text) {
+      return h(RN.Text, {
+        style: {
+          color: c.secondary,
+          fontWeight: "600",
+          fontSize: 12,
+          marginBottom: 8,
+          marginLeft: 4,
+          textTransform: "uppercase"
+        }
+      }, text);
+    }
+
     var children = [
+      h(RN.Text, {
+        key: "title",
+        style: { color: c.text, fontWeight: "600", fontSize: 28, marginBottom: 16 }
+      }, "Voice Island"),
+      sectionHeader("Verbindung"),
       h(
         RN.View,
         {
-          key: "status",
+          key: "connection",
           style: {
-            backgroundColor: c.hero,
-            borderColor: c.borderStrong,
-            borderWidth: 1,
-            borderRadius: 24,
-            padding: 18,
-            marginBottom: 14
+            backgroundColor: c.surface,
+            borderRadius: 20,
+            padding: 16,
+            marginBottom: 24
           }
         },
         h(
           RN.View,
-          { style: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 } },
-          h(RN.Text, { style: { color: c.text, fontWeight: "800", fontSize: 19 } }, "Voice Island"),
-          h(
-            RN.View,
-            {
-              style: {
-                flexDirection: "row",
-                alignItems: "center",
-                backgroundColor: c.pillBg,
-                borderColor: c.border,
-                borderWidth: 1,
-                borderRadius: 999,
-                paddingHorizontal: 10,
-                paddingVertical: 5
-              }
-            },
-            h(RN.View, { style: { width: 7, height: 7, borderRadius: 4, backgroundColor: dot, marginRight: 6 } }),
-            h(RN.Text, { style: { color: c.text, fontSize: 11, fontWeight: "700" } }, statusText === "Verbunden" ? "Live" : running ? "Bereit" : "Aus")
-          )
+          { style: { flexDirection: "row", alignItems: "center", marginBottom: 12 } },
+          h(RN.View, { style: { width: 10, height: 10, borderRadius: 5, backgroundColor: dot, marginRight: 10 } }),
+          h(RN.Text, { style: { color: c.text, fontSize: 16, fontWeight: "500", flex: 1 } }, statusText)
         ),
-        h(RN.Text, { style: { color: c.text, fontSize: 14, fontWeight: "600" } }, statusText),
         lastError
-          ? h(RN.Text, { style: { color: c.muted, fontSize: 12, marginTop: 4 } }, "Meldung: " + lastError)
+          ? h(RN.Text, { style: { color: c.danger, fontSize: 13, marginBottom: 8 } }, lastError)
           : null,
         lastConnectedAt
-          ? h(RN.Text, { style: { color: c.muted, fontSize: 12, marginTop: 4 } }, "Zuletzt verbunden: " + new Date(lastConnectedAt).toLocaleTimeString())
+          ? h(RN.Text, { style: { color: c.secondary, fontSize: 12, marginBottom: 10 } }, "Zuletzt verbunden: " + new Date(lastConnectedAt).toLocaleTimeString())
           : null,
-        renderButton("Neu verbinden", reconnectNow, c.accent, "#ffffff", "rgba(255,255,255,0.28)")
-      ),
-      h(
-        RN.View,
-        {
-          key: "pairing",
-          style: {
-            backgroundColor: c.card,
-            borderColor: c.border,
-            borderWidth: 1,
-            borderRadius: 22,
-            padding: 16,
-            marginBottom: 14
-          }
-        },
-        h(RN.Text, { style: { color: c.muted, fontWeight: "700", fontSize: 11, letterSpacing: 0.7, marginBottom: 4 } }, "KOPPLUNG"),
-        h(RN.Text, { style: { color: c.muted, fontSize: 12, marginBottom: 10 } }, "Nur lokal über 127.0.0.1:" + PORT + " · HMAC-SHA256 · Kein Token."),
+        h(RN.Text, { style: { color: c.secondary, fontSize: 12, marginBottom: 6 } }, "Kopplungscode (nur lokal · 127.0.0.1:" + PORT + ")"),
         h(RN.TextInput, {
           style: {
             color: c.text,
             backgroundColor: c.input,
             borderWidth: 1,
-            borderColor: c.border,
-            borderRadius: 14,
+            borderColor: c.divider,
+            borderRadius: 12,
             paddingVertical: 11,
-            paddingHorizontal: 14
+            paddingHorizontal: 14,
+            minHeight: 48
           },
-          placeholder: "Kopplungscode aus der Begleit-App",
-          placeholderTextColor: c.muted,
+          placeholder: "Code aus der Begleit-App",
+          placeholderTextColor: c.secondary,
           autoCapitalize: "none",
           autoCorrect: false,
           secureTextEntry: !showToken,
           value: s.token || "",
           onChangeText: function (v) { setSetting("token", v); }
         }),
-        renderButton(showToken ? "Code verbergen" : "Code anzeigen", function () { setShowToken(!showToken); }, c.pillBg, c.text, c.border)
+        renderButton("Jetzt verbinden", reconnectNow, c.accent, c.onAccent),
+        renderButton(showToken ? "Code verbergen" : "Code anzeigen", function () { setShowToken(!showToken); }, "transparent", c.text, c.divider)
       )
     ];
 
     for (var g = 0; g < SETTING_GROUPS.length; g++) {
       var group = SETTING_GROUPS[g];
-      var rows = [
-        h(RN.Text, {
-          key: "hdr",
-          style: { color: c.muted, fontWeight: "700", fontSize: 11, letterSpacing: 0.7, textTransform: "uppercase", marginBottom: 6 }
-        }, group.title)
-      ];
+      children.push(h(RN.View, { key: "hdr-" + g }, sectionHeader(group.title)));
+      var rows = [];
       for (var r = 0; r < group.items.length; r++) {
         (function (item, idx) {
           rows.push(
@@ -900,16 +877,17 @@
                 style: {
                   flexDirection: "row",
                   alignItems: "center",
+                  minHeight: 56,
                   paddingVertical: 10,
                   borderTopWidth: idx === 0 ? 0 : 1,
-                  borderTopColor: c.border
+                  borderTopColor: c.divider
                 }
               },
               h(
                 RN.View,
                 { style: { flex: 1, paddingRight: 12 } },
-                h(RN.Text, { style: { color: c.text, fontSize: 14, fontWeight: "600" } }, item[1]),
-                h(RN.Text, { style: { color: c.muted, fontSize: 12, marginTop: 2 } }, item[2])
+                h(RN.Text, { style: { color: c.text, fontSize: 16 } }, item[1]),
+                h(RN.Text, { style: { color: c.secondary, fontSize: 13, marginTop: 2 } }, item[2])
               ),
               h(RN.Switch, {
                 value: !!s[item[0]],
@@ -925,12 +903,11 @@
           {
             key: "grp-" + g,
             style: {
-              backgroundColor: c.card,
-              borderColor: c.border,
-              borderWidth: 1,
-              borderRadius: 22,
-              padding: 16,
-              marginBottom: 14
+              backgroundColor: c.surface,
+              borderRadius: 20,
+              paddingHorizontal: 16,
+              paddingVertical: 4,
+              marginBottom: 24
             }
           },
           rows
@@ -939,12 +916,15 @@
     }
 
     children.push(
-      renderButton("Standardwerte wiederherstellen", resetDefaults, "rgba(255,84,104,0.14)", c.danger, c.danger)
+      renderButton("Standardwerte wiederherstellen", resetDefaults, "transparent", c.danger, c.divider)
     );
 
     return h(
       RN.ScrollView,
-      { contentContainerStyle: { padding: 16, paddingBottom: 32 } },
+      {
+        style: { backgroundColor: c.bg },
+        contentContainerStyle: { padding: 20, paddingBottom: 32 }
+      },
       children
     );
   }

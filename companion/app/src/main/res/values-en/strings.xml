@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Voice Island</string>
+    <string name="plugin_url">https://raw.githubusercontent.com/Fufi1925/Endcord-Dynamic-Island/main/plugin/</string>
+
+    <!-- Navigation -->
+    <string name="nav_overview">Overview</string>
+    <string name="nav_pairing">Pairing</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Status -->
+    <string name="status_connected">Connected</string>
+    <string name="status_disconnected">Not connected</string>
+    <string name="status_service_running">Service running</string>
+    <string name="status_service_stopped">Service stopped</string>
+    <string name="status_waiting_endcord">Endcord is not connected.</string>
+    <string name="status_check_code">Check pairing code</string>
+    <string name="status_live_allowed">Live Updates allowed</string>
+    <string name="status_live_denied">Live Updates are not allowed.</string>
+    <string name="status_live_unsupported">Live Updates require Android 16+</string>
+    <string name="status_notif_allowed">Notifications allowed</string>
+    <string name="status_notif_denied">Notifications are blocked.</string>
+
+    <!-- Overview -->
+    <string name="overview_title">Voice Island</string>
+    <string name="overview_preview_heading">Island preview</string>
+    <string name="overview_preview_tag">Preview</string>
+    <string name="overview_preview_disclaimer">In-app preview only. Android controls the real island.</string>
+    <string name="overview_no_call">No active call</string>
+    <string name="overview_no_call_hint">Join a voice channel in Endcord or start a test call.</string>
+    <string name="overview_start_service">Start service</string>
+    <string name="overview_stop_service">Stop service</string>
+    <string name="overview_start_test">Start test call</string>
+    <string name="overview_stop_test">End test call</string>
+    <string name="overview_open_settings">Open settings</string>
+    <string name="overview_hint_disconnected">Endcord is not connected. Open Endcord and check the pairing code.</string>
+    <string name="overview_mic_on">Microphone on</string>
+    <string name="overview_mic_muted">Microphone muted</string>
+    <string name="overview_audio_disabled">Audio disabled</string>
+    <string name="overview_pending">Waiting for confirmation</string>
+    <string name="overview_test_label">Test call</string>
+    <string name="overview_fallback_label">Fallback</string>
+
+    <!-- Controls / Accessibility -->
+    <string name="cd_mute">Mute microphone</string>
+    <string name="cd_unmute">Unmute microphone</string>
+    <string name="cd_deafen">Disable audio</string>
+    <string name="cd_undeafen">Enable audio</string>
+    <string name="cd_leave">Leave call</string>
+    <string name="cd_show_code">Show pairing code</string>
+    <string name="cd_hide_code">Hide pairing code</string>
+    <string name="cd_back">Back</string>
+
+    <!-- Pairing -->
+    <string name="pairing_title">Pairing</string>
+    <string name="pairing_subtitle">Connect your Endcord plugin.</string>
+    <string name="pairing_code_label">Pairing code</string>
+    <string name="pairing_copy_code">Copy code</string>
+    <string name="pairing_copied">Code copied</string>
+    <string name="pairing_copy_link">Copy plugin link</string>
+    <string name="pairing_link_copied">Plugin link copied</string>
+    <string name="pairing_step_1">1. Open plugin settings</string>
+    <string name="pairing_step_2">2. Paste the code</string>
+    <string name="pairing_step_3">3. Check the connection</string>
+    <string name="pairing_regenerate">Generate new code</string>
+    <string name="pairing_regen_title">Generate new pairing code?</string>
+    <string name="pairing_regen_body">The previous pairing will stop working. Paste the new code in Endcord afterwards.</string>
+    <string name="pairing_regen_confirm">Generate</string>
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_appearance_system">System</string>
+    <string name="settings_appearance_light">Light</string>
+    <string name="settings_appearance_dark">Dark</string>
+    <string name="settings_reduced_transparency">Reduced transparency</string>
+    <string name="settings_reduced_transparency_hint">Uses opaque instead of tinted navigation surfaces.</string>
+    <string name="settings_live_updates">Live Updates</string>
+    <string name="settings_lockscreen">Lock screen</string>
+    <string name="settings_lockscreen_body">Mute, deafen and leave require unlocking on Android 12+. You can adjust visibility in Android notification settings.</string>
+    <string name="settings_background">Background service</string>
+    <string name="settings_background_hint">Set battery usage to Unrestricted on HyperOS so the service stays reachable.</string>
+    <string name="settings_stop_consequence">Stops the local server and removes active call notifications.</string>
+    <string name="settings_battery_open">Open battery settings</string>
+    <string name="settings_focus_title">Xiaomi Focus extras</string>
+    <string name="settings_focus_hint">Experimental (miui.focus.param). Off by default.</string>
+    <string name="settings_diagnostics">Diagnostics</string>
+    <string name="settings_open_android">Open system settings</string>
+
+    <!-- Diagnostics -->
+    <string name="diag_title">Diagnostics</string>
+    <string name="diag_device">Device</string>
+    <string name="diag_android">Android</string>
+    <string name="diag_hyperos">HyperOS / MIUI</string>
+    <string name="diag_port">Local port</string>
+    <string name="diag_can_promote">Live Update permission</string>
+    <string name="diag_promotable">Promotable (hasPromotableCharacteristics)</string>
+    <string name="diag_promoted_flag">Promoted (FLAG_PROMOTED_ONGOING)</string>
+    <string name="diag_last_error">Last error</string>
+    <string name="diag_none">None</string>
+    <string name="diag_yes">Yes</string>
+    <string name="diag_no">No</string>
+    <string name="diag_not_detected">Not detected</string>
+    <string name="diag_token_note">The pairing code is never shown in diagnostics.</string>
+</resources>
