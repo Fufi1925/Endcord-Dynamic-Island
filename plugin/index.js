@@ -161,6 +161,9 @@
   var startedAt = 0;
   var lastSent = "";
   var speakingUsers = {};
+  var knownMembers = {};
+  var hasMemberBaseline = false;
+  var lastCallEvent = null;
   var clientNonce = "";
   var serverNonce = "";
   var statusText = "Nicht gestartet";
@@ -280,6 +283,20 @@
     return Object.keys(map).length;
   }
 
+  function getUserAvatarUrl(userId) {
+    if (!userId || !stores || !stores.user || typeof stores.user.getUser !== "function") return "";
+    var u = safeCall(function () { return stores.user.getUser(userId); }, null);
+    if (!u) return "";
+    if (typeof u.getAvatarURL === "function") {
+      var fromMethod = safeCall(function () { return u.getAvatarURL(false, 128); }, "");
+      if (typeof fromMethod === "string" && fromMethod.indexOf("https://") === 0) return fromMethod;
+    }
+    if (u.avatar && typeof u.avatar === "string" && u.id) {
+      return "https://cdn.discordapp.com/avatars/" + String(u.id) + "/" + u.avatar + ".png?size=128";
+    }
+    return "";
+  }
+
   function getMembers(chId, meId) {
     if (!chId || !stores || !stores.voice || typeof stores.voice.getVoiceStatesForChannel !== "function") return [];
     var map = safeCall(function () { return stores.voice.getVoiceStatesForChannel(chId); }, null);
@@ -296,6 +313,7 @@
       out.push({
         id: uid,
         name: displayName,
+        avatarUrl: getUserAvatarUrl(uid),
         muted: mMuted,
         deafened: mDeaf,
         speaking: !!(speakingUsers[uid] && !mDeaf),
@@ -350,6 +368,9 @@
       channelId = nextId;
       startedAt = nextId ? Date.now() : 0;
       speakingUsers = {};
+      knownMembers = {};
+      hasMemberBaseline = false;
+      lastCallEvent = null;
       lastSent = "";
     }
 
@@ -382,6 +403,35 @@
     var guildName = getGuildName(channel, kind);
     var memberCount = storage.showMembers ? getMemberCount(nextId) : 0;
     var members = storage.showMembers ? getMembers(nextId, meId) : [];
+
+    // Join-/Leave-Erkennung (erst ab zweitem Snapshot, niemals beim eigenen Beitritt)
+    if (storage.showMembers) {
+      var nextMap = {};
+      for (var mi = 0; mi < members.length; mi++) nextMap[members[mi].id] = members[mi].name;
+      if (hasMemberBaseline) {
+        var addedId = null;
+        var nextKeys = Object.keys(nextMap);
+        for (var ai = 0; ai < nextKeys.length; ai++) {
+          var ak = nextKeys[ai];
+          if (!knownMembers[ak] && ak !== meId) { addedId = ak; break; }
+        }
+        var removedId = null;
+        var prevKeys = Object.keys(knownMembers);
+        for (var ri = 0; ri < prevKeys.length; ri++) {
+          var rk = prevKeys[ri];
+          if (!nextMap[rk] && rk !== meId) { removedId = rk; break; }
+        }
+        if (addedId) {
+          lastCallEvent = { type: "join", name: nextMap[addedId], at: Date.now() };
+        } else if (removedId) {
+          lastCallEvent = { type: "leave", name: knownMembers[removedId], at: Date.now() };
+        }
+      } else {
+        hasMemberBaseline = true;
+      }
+      knownMembers = nextMap;
+    }
+
     var sp = storage.speakingIndicator ? getSpeakingSummary(meId) : { speaking: false, selfSpeaking: false, names: [] };
 
     return {
@@ -403,6 +453,7 @@
       speakingNames: storage.showMembers ? sp.names : [],
       memberCount: memberCount,
       members: members,
+      event: lastCallEvent,
       video: video,
       screenShare: screenShare,
       startedAt: startedAt,
@@ -664,9 +715,9 @@
             var relevant = false;
             for (var j = 0; j < states.length; j++) {
               var st = states[j];
-              if (st && st.userId && st.channelId !== channelId && speakingUsers[st.userId]) {
-                delete speakingUsers[st.userId];
-                relevant = true;
+              if (st && st.userId && st.channelId !== channelId) {
+                if (speakingUsers[st.userId]) delete speakingUsers[st.userId];
+                if (knownMembers[st.userId]) relevant = true;
               }
               if (st && ((me && st.userId === me) || (channelId && st.channelId === channelId))) {
                 relevant = true;
@@ -774,6 +825,9 @@
     channelId = null;
     startedAt = 0;
     speakingUsers = {};
+    knownMembers = {};
+    hasMemberBaseline = false;
+    lastCallEvent = null;
     reconnectDelay = 0;
     clientNonce = "";
     serverNonce = "";

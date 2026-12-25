@@ -7,8 +7,8 @@
     }
   ],
   "main": "index.js",
-  "version": "0.6.0",
-  "hash": "c3f13807489baf9c2a5664d2c581b768be80d153ad0858f10a479b56dac3f63d",
+  "version": "0.7.0",
+  "hash": "18bb853bd977f780dd86f81fc0c34332f4f905d08d4d1539a10e15120823fad0",
   "vendetta": {
     "icon": "ic_call"
   }

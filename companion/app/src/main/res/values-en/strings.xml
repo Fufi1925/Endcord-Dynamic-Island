@@ -42,6 +42,7 @@
     <string name="overview_fallback_label">Fallback</string>
     <string name="overview_test_speak_on">Test speaking</string>
     <string name="overview_test_speak_off">Test silence</string>
+    <string name="overview_test_event">Test join / leave</string>
     <string name="overview_expand">Expand</string>
     <string name="overview_collapse">Collapse</string>
     <string name="overview_action_mute">Stumm</string>

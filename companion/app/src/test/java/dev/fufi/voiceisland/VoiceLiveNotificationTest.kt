@@ -98,19 +98,40 @@ class VoiceLiveNotificationTest {
     }
 
     @Test
-    fun synthesizesDynamicFiveBandSpeechLevels() {
+    fun synthesizesDynamicSixBandAppleSpeechLevels() {
         val silent = VoiceIslandSpec.synthesizeSpeechBands(1.2, speakerCount = 0)
-        assertEquals(listOf(0f, 0f, 0f, 0f, 0f), silent)
+        assertEquals(listOf(0f, 0f, 0f, 0f, 0f, 0f), silent)
 
         val fullMuted = VoiceIslandSpec.synthesizeSpeechBands(1.2, speakerCount = 2, fullMuted = true)
-        assertEquals(listOf(0f, 0f, 0f, 0f, 0f), fullMuted)
+        assertEquals(listOf(0f, 0f, 0f, 0f, 0f, 0f), fullMuted)
 
         val t1 = VoiceIslandSpec.synthesizeSpeechBands(0.4, speakerCount = 1)
         val t2 = VoiceIslandSpec.synthesizeSpeechBands(0.9, speakerCount = 1)
-        assertEquals(5, t1.size)
-        assertEquals(5, t2.size)
+        assertEquals(6, t1.size)
+        assertEquals(6, t2.size)
         assertTrue(t1.all { it in 0f..1f })
         assertTrue(t1 != t2)
+    }
+
+    @Test
+    fun formatsJoinAndLeaveCallEventBannersWithTtl() {
+        val joinEvent = VoiceIslandSpec.CallEvent(type = "join", name = "Mia", atMs = 10_000L)
+        val leaveEvent = VoiceIslandSpec.CallEvent(type = "leave", name = "Jonas", atMs = 10_000L)
+
+        assertEquals("Mia beigetreten", VoiceIslandSpec.formatCallEventBanner(joinEvent, nowMs = 12_000L))
+        assertEquals("Jonas verlassen", VoiceIslandSpec.formatCallEventBanner(leaveEvent, nowMs = 12_000L))
+        assertNull(VoiceIslandSpec.formatCallEventBanner(joinEvent, nowMs = 15_000L))
+        assertNull(VoiceIslandSpec.formatCallEventBanner(null, nowMs = 12_000L))
+
+        val withJoin = VoiceIslandSpec.CallState(
+            inCall = true,
+            channelId = "1",
+            title = "Lounge",
+            lastEvent = joinEvent
+        )
+        val joinSpec = VoiceIslandSpec.buildNotificationSpec(withJoin, canPromote = true, nowMs = 11_000L)!!
+        assertEquals("Mia beigetreten", joinSpec.contentText)
+        assertEquals("Mia beigetreten", joinSpec.shortCriticalText)
     }
 
     @Test

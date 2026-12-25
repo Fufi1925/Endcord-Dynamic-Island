@@ -160,6 +160,7 @@ class MainActivity : ComponentActivity() {
                         ensureServiceStartedThen(CallService.ACTION_TEST)
                     },
                     onToggleTestSpeak = { sendServiceAction(CallService.ACTION_TEST_SPEAK) },
+                    onTriggerTestEvent = { sendServiceAction(CallService.ACTION_TEST_EVENT) },
                     onStopTestCall = { sendServiceAction(CallService.ACTION_TEST_STOP) },
                     onToggleMute = {
                         sendControlAction(CallService.ACTION_MUTE, !snapshot.muted, snapshot.activeChannelId)
@@ -322,6 +323,7 @@ private fun VoiceIslandRoot(
     onStopService: () -> Unit,
     onStartTestCall: () -> Unit,
     onToggleTestSpeak: () -> Unit,
+    onTriggerTestEvent: () -> Unit,
     onStopTestCall: () -> Unit,
     onToggleMute: () -> Unit,
     onToggleDeafen: () -> Unit,
@@ -394,6 +396,7 @@ private fun VoiceIslandRoot(
                         onStopService = onStopService,
                         onStartTestCall = onStartTestCall,
                         onToggleTestSpeak = onToggleTestSpeak,
+                        onTriggerTestEvent = onTriggerTestEvent,
                         onStopTestCall = onStopTestCall,
                         onToggleMute = onToggleMute,
                         onToggleDeafen = onToggleDeafen,

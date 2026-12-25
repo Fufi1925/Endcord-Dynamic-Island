@@ -42,6 +42,7 @@
     <string name="overview_fallback_label">Fallback</string>
     <string name="overview_test_speak_on">Sprechen testen</string>
     <string name="overview_test_speak_off">Stille testen</string>
+    <string name="overview_test_event">Beitritt / Verlassen testen</string>
     <string name="overview_expand">Aufklappen</string>
     <string name="overview_collapse">Einklappen</string>
     <string name="overview_action_mute">Stumm</string>

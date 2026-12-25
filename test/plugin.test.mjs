@@ -39,6 +39,7 @@ function setup(over = {}, opts = {}) {
     };
   }
 
+  const voiceMap = { me: {}, u2: {}, u3: {} };
   const stores = {
     SelectedChannelStore: makeStore("SelectedChannelStore", {
       getVoiceChannelId: () => d.channel
@@ -64,11 +65,15 @@ function setup(over = {}, opts = {}) {
         }
       : {
           getVoiceStateForUser: userId => userId === "me" ? ({ mute: d.serverMute, deaf: d.serverDeaf }) : undefined,
-          getVoiceStatesForChannel: id => id === "1" ? ({ me: {}, u2: {}, u3: {} }) : ({})
+          getVoiceStatesForChannel: id => id === "1" ? (opts.voiceStates || voiceMap) : ({})
         }),
     UserStore: makeStore("UserStore", {
       getCurrentUser: () => ({ id: "me" }),
-      getUser: id => id === "u2" ? ({ id: "u2", globalName: "Alice", username: "alice" }) : null
+      getUser: id => id === "u2"
+        ? ({ id: "u2", globalName: "Alice", username: "alice", avatar: "hash2" })
+        : id === "u4"
+          ? ({ id: "u4", globalName: "Max", username: "max", avatar: "hash4" })
+          : null
     }),
     GuildStore: makeStore("GuildStore", {
       getGuild: id => id === "g1" ? ({ id: "g1", name: d.guildName }) : null
@@ -427,6 +432,28 @@ test("SPEAKING-Events, Teilnehmerzahl, Video & Screenshare werden übertragen", 
 
   t.dispatch("SPEAKING", { userId: "me", speakingFlags: 0 });
   assert.equal(s.sent.at(-1).speaking, false);
+});
+
+test("Avatar-URLs und Join-/Leave-Events werden zuverlässig erkannt", () => {
+  const voiceMap = { me: {}, u2: {} };
+  const t = setup({}, { voiceStates: voiceMap });
+  t.plugin.onLoad();
+  const s = t.login();
+  const first = s.sent.at(-1);
+  assert.equal(first.event, null);
+  assert.equal(first.members.find(m => m.id === "u2").avatarUrl, "https://cdn.discordapp.com/avatars/u2/hash2.png?size=128");
+
+  voiceMap.u4 = {};
+  t.dispatch("VOICE_STATE_UPDATES", { voiceStates: [{ userId: "u4", channelId: "1" }] });
+  const joined = s.sent.at(-1);
+  assert.equal(joined.event.type, "join");
+  assert.equal(joined.event.name, "Max");
+
+  delete voiceMap.u2;
+  t.dispatch("VOICE_STATE_UPDATES", { voiceStates: [{ userId: "u2", channelId: null }] });
+  const left = s.sent.at(-1);
+  assert.equal(left.event.type, "leave");
+  assert.equal(left.event.name, "Alice");
 });
 
 test("Entladen räumt sämtliche Listener, Timer und Socket sauber auf", () => {
