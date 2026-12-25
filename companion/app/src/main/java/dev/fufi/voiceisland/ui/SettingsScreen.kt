@@ -54,11 +54,13 @@ fun SettingsScreen(
     appearanceMode: AppearanceMode,
     reducedTransparency: Boolean,
     experimentalFocusEnabled: Boolean,
+    audioPitchEnabled: Boolean,
     notificationsEnabled: Boolean,
     canPromote: Boolean,
     onChangeAppearance: (AppearanceMode) -> Unit,
     onToggleReducedTransparency: (Boolean) -> Unit,
     onToggleExperimentalFocus: (Boolean) -> Unit,
+    onToggleAudioPitch: (Boolean) -> Unit,
     onOpenLiveUpdateSettings: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onOpenBatterySettings: () -> Unit,
@@ -145,6 +147,40 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = ViSpacing.md)) {
                     Text(
+                        text = stringResource(R.string.settings_fft_title),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.textPrimary
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.settings_fft_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary
+                    )
+                }
+                Switch(
+                    checked = audioPitchEnabled,
+                    onCheckedChange = onToggleAudioPitch,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = colors.onAccent,
+                        checkedTrackColor = colors.accent,
+                        uncheckedThumbColor = colors.textSecondary,
+                        uncheckedTrackColor = colors.surface,
+                        uncheckedBorderColor = colors.divider
+                    )
+                )
+            }
+            HorizontalDivider(thickness = 1.dp, color = colors.divider)
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = ViSpacing.md),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = ViSpacing.md)) {
+                    Text(
                         text = stringResource(R.string.settings_focus_title),
                         style = MaterialTheme.typography.bodyLarge,
                         color = colors.textPrimary
@@ -179,7 +215,7 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(ViSpacing.xxl))
         Text(
-            text = "Voice Island 0.5.0",
+            text = "Voice Island 0.6.0",
             style = MaterialTheme.typography.labelMedium,
             color = colors.textSecondary
         )
@@ -474,6 +510,13 @@ fun DiagnosticsScreen(
             DiagRow(stringResource(R.string.diag_hyperos), hyperOsInfo.ifEmpty { stringResource(R.string.diag_not_detected) })
             HorizontalDivider(thickness = 1.dp, color = colors.divider)
             DiagRow(stringResource(R.string.diag_port), "127.0.0.1:${Protocol.DEFAULT_PORT}")
+            HorizontalDivider(thickness = 1.dp, color = colors.divider)
+            DiagRow(
+                stringResource(R.string.diag_fft),
+                stringResource(if (snapshot.usingRealFft) R.string.diag_fft_active else R.string.diag_fft_fallback)
+            )
+            HorizontalDivider(thickness = 1.dp, color = colors.divider)
+            DiagRow(stringResource(R.string.diag_members), "${snapshot.memberCount}")
             HorizontalDivider(thickness = 1.dp, color = colors.divider)
             DiagRow(stringResource(R.string.diag_can_promote), if (canPromote) yes else no)
             HorizontalDivider(thickness = 1.dp, color = colors.divider)

@@ -136,6 +136,7 @@
     "VOICE_CHANNEL_SELECT",
     "VOICE_STATE_UPDATES",
     "SPEAKING",
+    "LOCAL_SPEAKING_STATE_CHANGED",
     "CHANNEL_UPDATES",
     "CALL_CREATE",
     "CALL_UPDATE",
@@ -279,6 +280,38 @@
     return Object.keys(map).length;
   }
 
+  function getMembers(chId, meId) {
+    if (!chId || !stores || !stores.voice || typeof stores.voice.getVoiceStatesForChannel !== "function") return [];
+    var map = safeCall(function () { return stores.voice.getVoiceStatesForChannel(chId); }, null);
+    if (!map || typeof map !== "object") return [];
+    var keys = Object.keys(map);
+    var out = [];
+    for (var i = 0; i < keys.length; i++) {
+      var uid = String(keys[i]);
+      var vs = map[uid] || {};
+      var isMe = !!(meId && uid === meId);
+      var displayName = isMe ? "Du" : (getUserDisplayName(uid) || "Nutzer");
+      var mMuted = !!(vs.selfMute || vs.mute || vs.suppress);
+      var mDeaf = !!(vs.selfDeaf || vs.deaf);
+      out.push({
+        id: uid,
+        name: displayName,
+        muted: mMuted,
+        deafened: mDeaf,
+        speaking: !!(speakingUsers[uid] && !mDeaf),
+        video: !!vs.selfVideo,
+        screenShare: !!vs.selfStream,
+        isMe: isMe
+      });
+    }
+    out.sort(function (a, b) {
+      if (a.isMe !== b.isMe) return a.isMe ? -1 : 1;
+      if (a.speaking !== b.speaking) return a.speaking ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+    return out.slice(0, 12);
+  }
+
   function getUserDisplayName(userId) {
     if (!userId || !stores || !stores.user || typeof stores.user.getUser !== "function") return "";
     var u = safeCall(function () { return stores.user.getUser(userId); }, null);
@@ -348,6 +381,7 @@
     var name = resolveChannelName(channel, kind);
     var guildName = getGuildName(channel, kind);
     var memberCount = storage.showMembers ? getMemberCount(nextId) : 0;
+    var members = storage.showMembers ? getMembers(nextId, meId) : [];
     var sp = storage.speakingIndicator ? getSpeakingSummary(meId) : { speaking: false, selfSpeaking: false, names: [] };
 
     return {
@@ -368,6 +402,7 @@
       selfSpeaking: sp.selfSpeaking,
       speakingNames: storage.showMembers ? sp.names : [],
       memberCount: memberCount,
+      members: members,
       video: video,
       screenShare: screenShare,
       startedAt: startedAt,
@@ -610,10 +645,12 @@
       function makeHandler(eventName) {
         return function (payload) {
           if (!running) return;
-          if (eventName === "SPEAKING") {
-            if (!channelId || !payload || !payload.userId) return;
-            var uid = String(payload.userId);
-            var isTalking = !!payload.speakingFlags;
+          if (eventName === "SPEAKING" || eventName === "LOCAL_SPEAKING_STATE_CHANGED") {
+            if (!channelId || !payload) return;
+            var meUid = getCurrentUserId();
+            var uid = payload.userId ? String(payload.userId) : (eventName === "LOCAL_SPEAKING_STATE_CHANGED" ? meUid : null);
+            if (!uid) return;
+            var isTalking = !!(payload.speakingFlags || payload.isSpeaking);
             var wasTalking = !!speakingUsers[uid];
             if (isTalking === wasTalking) return;
             if (isTalking) speakingUsers[uid] = true;
@@ -754,8 +791,8 @@
         ["duration", "Gesprächsdauer", "Zählt ab Erkennung des Anrufs."],
         ["channelName", "Channel-Name", "Zeigt den Namen des Channels oder Gesprächspartners."],
         ["micStatus", "Mikrofonstatus", "Zeigt Stumm, Full-Mute oder Mikrofon an."],
-        ["speakingIndicator", "Grüne Sprechlinie", "Zeigt eine grüne Linie, die beim Sprechen ausschlägt."],
-        ["showMembers", "Teilnehmer & Sprecher", "Zeigt Teilnehmerzahl und Namen aktiver Sprecher."]
+        ["speakingIndicator", "Sprechlinie (Waveform)", "Weiße Linie bei Stille, animierte grüne Welle beim Sprechen."],
+        ["showMembers", "Teilnehmerliste", "Zeigt an, wer im Call ist (inkl. Stumm/Full-Mute/Video)."]
       ]
     },
     {

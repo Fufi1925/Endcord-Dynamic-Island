@@ -34,15 +34,14 @@
     <string name="overview_stop_test">End test call</string>
     <string name="overview_open_settings">Open settings</string>
     <string name="overview_hint_disconnected">Endcord is not connected. Open Endcord and check the pairing code.</string>
-    <string name="overview_mic_on">Connected · Quiet</string>
-    <string name="overview_speaking">Speaking</string>
+    <string name="overview_mic_on">Connected</string>
     <string name="overview_mic_muted">Muted</string>
     <string name="overview_audio_disabled">Full-Mute</string>
     <string name="overview_pending">Waiting for confirmation</string>
     <string name="overview_test_label">Test call</string>
     <string name="overview_fallback_label">Fallback</string>
     <string name="overview_test_speak_on">Test speaking</string>
-    <string name="overview_test_speak_off">Stop speaking</string>
+    <string name="overview_test_speak_off">Test silence</string>
     <string name="overview_expand">Expand</string>
     <string name="overview_collapse">Collapse</string>
     <string name="overview_action_mute">Stumm</string>
@@ -51,7 +50,7 @@
     <string name="overview_action_full_unmute">Full Mute off</string>
     <string name="overview_action_leave">Leave</string>
     <string name="overview_in_call_count">%1$d in call</string>
-    <string name="overview_speaking_names">Speaking: %1$s</string>
+    <string name="overview_members_heading">In call</string>
     <string name="overview_video">Video</string>
     <string name="overview_stream">Stream</string>
 
@@ -100,6 +99,8 @@
     <string name="settings_battery_open">Open battery settings</string>
     <string name="settings_focus_title">Xiaomi Focus extras</string>
     <string name="settings_focus_hint">Experimental (miui.focus.param). Off by default.</string>
+    <string name="settings_fft_title">Pitch waveform (Audio FFT)</string>
+    <string name="settings_fft_hint">Uses RECORD_AUDIO locally for 5 frequency bands only – no recording or storage.</string>
     <string name="settings_diagnostics">Diagnostics</string>
     <string name="settings_open_android">Open system settings</string>
 
@@ -109,6 +110,10 @@
     <string name="diag_android">Android</string>
     <string name="diag_hyperos">HyperOS / MIUI</string>
     <string name="diag_port">Local port</string>
+    <string name="diag_fft">Audio FFT</string>
+    <string name="diag_fft_active">Active (Visualizer)</string>
+    <string name="diag_fft_fallback">Event wave (Fallback)</string>
+    <string name="diag_members">Members in call</string>
     <string name="diag_can_promote">Live Update permission</string>
     <string name="diag_promotable">Promotable (hasPromotableCharacteristics)</string>
     <string name="diag_promoted_flag">Promoted (FLAG_PROMOTED_ONGOING)</string>
