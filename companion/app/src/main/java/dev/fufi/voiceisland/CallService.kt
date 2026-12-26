@@ -49,6 +49,17 @@ class CallService : Service() {
         val lastError: String = ""
     )
 
+    private val island by lazy { FloatingIsland(this, ::handleControl) }
+    private var floating = false
+    private val screenReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_OFF) {
+                island.hide()
+                floating = false
+            } else activeRenderState?.let { render(it) }
+        }
+    }
+
     private lateinit var notifier: VoiceLiveNotification
     private lateinit var audioMonitor: AudioLevelMonitor
     private val manager get() = getSystemService(NotificationManager::class.java)
@@ -110,7 +121,7 @@ class CallService : Service() {
             val now = System.currentTimeMillis()
             // Systembenachrichtigung nur während des Sprechens aktualisieren,
             // bei Stille sofort 0 Updates/s.
-            if (now - lastNotifWavePushMs >= 300L) {
+            if (!floating && now - lastNotifWavePushMs >= 300L) {
                 lastNotifWavePushMs = now
                 postCallNotification(state, levels, forceSpeaking = isSpeakingNow, inspectDelayed = false)
             }
@@ -147,6 +158,10 @@ class CallService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        registerReceiver(screenReceiver, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
+            addAction(Intent.ACTION_USER_PRESENT)
+            addAction(Intent.ACTION_SCREEN_ON)
+        })
         notifier = VoiceLiveNotification(this)
         audioMonitor = AudioLevelMonitor(this)
         notifier.ensureChannels()
@@ -199,6 +214,10 @@ class CallService : Service() {
             ACTION_DISMISSED -> {
                 val ch = intent.getStringExtra("channelId").orEmpty()
                 if (ch.isNotEmpty()) dismissedChannelId = ch
+                if (activeRenderState?.channelId == ch) {
+                    island.hide()
+                    floating = false
+                }
                 if (testState != null) {
                     testState = null
                     showIdle()
@@ -342,6 +361,8 @@ class CallService : Service() {
     }
 
     override fun onDestroy() {
+        unregisterReceiver(screenReceiver)
+        island.hide()
         activeRenderState = null
         stopWaveLoop()
         main.removeCallbacks(clearEventRunnable)
@@ -370,6 +391,8 @@ class CallService : Service() {
     }
 
     private fun showIdle() {
+        island.hide()
+        floating = false
         stopWaveLoop()
         audioMonitor.stop()
         activeRenderState = null
@@ -485,19 +508,28 @@ class CallService : Service() {
     ): Boolean {
         val canPromote = notifier.canPostPromoted()
         val effectiveState = state.copy(speaking = forceSpeaking)
+        val allowOverlay = state.channelId != dismissedChannelId &&
+            getSystemService(android.os.PowerManager::class.java).isInteractive &&
+            getSharedPreferences("floating", 0).getBoolean("enabled", false) &&
+            android.provider.Settings.canDrawOverlays(this)
         val spec = VoiceIslandSpec.buildNotificationSpec(
             state = effectiveState,
-            canPromote = canPromote,
+            canPromote = canPromote || allowOverlay,
             dismissedChannelId = dismissedChannelId
         ) ?: return false
 
+        floating = allowOverlay && island.show(spec, state)
+        if (!floating) {
+            island.hide()
+            if (!canPromote && !state.allowFallback) return false
+        }
         val mutePi = if (spec.showMute) servicePendingIntent(ACTION_MUTE, 1, spec.muteTargetValue, spec.channelId) else null
         val deafenPi = if (spec.showDeafen) servicePendingIntent(ACTION_DEAFEN, 2, spec.deafenTargetValue, spec.channelId) else null
         val leavePi = if (spec.showLeave) servicePendingIntent(ACTION_LEAVE, 3, true, spec.channelId) else null
         val deletePi = servicePendingIntent(ACTION_DISMISSED, 4, true, spec.channelId)
 
         val notification = notifier.buildCallNotification(
-            spec = spec,
+            spec = spec.copy(requestPromotion = !floating && canPromote),
             openAppIntent = PendingIntent.getActivity(
                 this, 10, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
@@ -508,7 +540,7 @@ class CallService : Service() {
             muteIntent = mutePi,
             deafenIntent = deafenPi,
             leaveIntent = leavePi,
-            experimentalHyperOsFocus = isExperimentalFocusEnabled(this),
+            experimentalHyperOsFocus = !floating && isExperimentalFocusEnabled(this),
             waveLevels = waveLevels
         )
 

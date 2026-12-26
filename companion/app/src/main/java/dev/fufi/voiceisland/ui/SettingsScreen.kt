@@ -99,6 +99,20 @@ fun SettingsScreen(
         )
         Spacer(modifier = Modifier.height(ViSpacing.xl))
 
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val prefs = remember(context) { context.getSharedPreferences("floating", 0) }
+        var floating by remember { mutableStateOf(prefs.getBoolean("enabled", false) && android.provider.Settings.canDrawOverlays(context)) }
+        fun setFloating(enabled: Boolean) {
+            floating = enabled
+            prefs.edit().putBoolean("enabled", enabled).apply()
+            if (CallService.currentSnapshot.running) {
+                context.startService(android.content.Intent(context, CallService::class.java).setAction(CallService.ACTION_REFRESH))
+            }
+        }
+        val permission = androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+        ) { setFloating(android.provider.Settings.canDrawOverlays(context)) }
+
         // Gruppierte Einstellungsliste im ruhigen Liquid-Glass-Stil
         Column(
             modifier = Modifier
@@ -106,6 +120,22 @@ fun SettingsScreen(
                 .glassCard(shape = RoundedCornerShape(ViRadii.card), elevation = 6.dp)
                 .padding(horizontal = ViSpacing.lg, vertical = ViSpacing.xs)
         ) {
+            Row(Modifier.fillMaxWidth().padding(vertical = ViSpacing.md), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = ViSpacing.sm)) {
+                    Text("Flüssige Island", color = colors.textPrimary, style = MaterialTheme.typography.bodyLarge)
+                    Text("Über anderen Apps anzeigen. Tippe auf die Welle für Profile und Anrufsteuerung.",
+                        color = colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
+                }
+                Switch(checked = floating, onCheckedChange = { enabled ->
+                    if (!enabled || android.provider.Settings.canDrawOverlays(context)) setFloating(enabled)
+                    else {
+                        val intent = android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            android.net.Uri.parse("package:" + context.packageName))
+                        runCatching { permission.launch(intent) }.onFailure { onOpenBatterySettings() }
+                    }
+                })
+            }
+            HorizontalDivider(thickness = 1.dp, color = colors.divider)
             SettingsNavRow(
                 title = stringResource(R.string.settings_appearance),
                 value = appearanceValue,

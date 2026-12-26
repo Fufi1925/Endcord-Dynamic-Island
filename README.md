@@ -54,6 +54,12 @@ https://raw.githubusercontent.com/Fufi1925/Endcord-Dynamic-Island/main/plugin/
 
 ---
 
+## Flüssige Island (optional)
+
+In Voice Island unter **Optionen → Flüssige Island** einschalten und Androids Freigabe „Über anderen Apps einblenden“ erteilen. Während eines Anrufs erscheint direkt unter der Statusleiste eine antippbare Leiste. Die Welle zeichnet bei Sprechaktivität im Displaytakt. Die tatsächliche Bildrate hängt vom Gerät ab. Antippen zeigt bis zu acht Profilbilder, die Anzahl weiterer Teilnehmer und die Anrufsteuerung. Beim Sperren verschwindet das Overlay. Die normale Benachrichtigung bleibt verfügbar.
+
+Ohne diese Freigabe bleibt die native Systemanzeige aktiv. HyperOS bestimmt dort Platzierung, Farben und Bildrate. Die optionale FFT nutzt RECORD_AUDIO und MODIFY_AUDIO_SETTINGS für den Ausgabemix. Profilbilder lädt die App über HTTPS vom Discord-CDN.
+
 ## Funktionen
 
 - Automatische Erkennung von **Server-Voice-Channels** (inkl. Stage-Channels), **privaten Anrufen (DM)** und **Gruppenanrufen**.
@@ -67,7 +73,7 @@ https://raw.githubusercontent.com/Fufi1925/Endcord-Dynamic-Island/main/plugin/
 - **Dynamische Apple-6-Pillen-Wellenform, echte Profilbilder & Join-/Leave-Events (`v0.7.0`):**
   - **Apple-Style 6-Pillen-Indikator:** In Ruhe **6 feine weiße Mini-Pillen** (`#FFFFFF`, wie bei iOS Dynamic Island); beim Sprechen **6 flüssige grüne Pillen** (`#34C759`) — **ohne „Spricht“-Text**.
   - **Flüssige 60 FPS in der App:** `withFrameNanos` treibt die `VoiceWaveform` in der aufgeklappten Vorschau butterweich mit echten 60 FPS an (optional mit echten 6-Band-FFT-Werten über `AudioLevelMonitor` / `RECORD_AUDIO`, sonst weiche organische Glockenkurve).
-  - **Ehrliche Android-/HyperOS-Grenze bei geschlossener Island:** In der Benachrichtigung push't `CallService` adaptiv alle **`~110 ms` (~9 FPS)** statt `260 ms`. Android/HyperOS drosselt `NotificationManagerService.notify()` im Hintergrund systemseitig (meist ~2–4 Updates/s) und erzwingt bei `smallIcon` Monochrom — echte 30–60-FPS-Animation auf der geschlossenen System-Island ist über normale Drittanbieter-Notifications plattformbedingt nicht möglich.
+  - **Ehrliche Android-/HyperOS-Grenze bei geschlossener Island:** In der Benachrichtigung push't `CallService` adaptiv alle **`~300 ms` (~3 FPS)**. Android/HyperOS drosselt `NotificationManagerService.notify()` im Hintergrund systemseitig (meist ~2–4 Updates/s) und erzwingt bei `smallIcon` Monochrom — echte 30–60-FPS-Animation auf der geschlossenen System-Island ist über normale Drittanbieter-Notifications plattformbedingt nicht möglich.
   - **Echte Discord-Profilbilder (`AvatarLoader`):** Die aufgeklappte Ansicht zeigt für jeden Teilnehmer das echte Profilbild (HTTPS-only von `cdn.discordapp.com`/`media.discordapp.net`, LRU-Cache, grüner Sprech-Ring, Initialen-Fallback) mit **Stumm-/Full-Mute-Icon direkt daneben** (keine `1`/Kreuze mehr).
   - **Join-/Leave-Anzeige:** Tritt jemand dem Call bei oder verlässt ihn, erscheint kurz **`<Name> beigetreten`** bzw. **`<Name> verlassen`** oben in der Karte und in der Benachrichtigung (ca. `4,5 s`, im Testanruf über **„Beitritt / Verlassen testen“** probierbar).
 - **Hintergrund & Sperrbildschirm:** Foreground Service (`specialUse`), `VISIBILITY_PUBLIC`/`VISIBILITY_SECRET` umschaltbar; Aktions-Buttons verlangen ab Android 12 (`setAuthenticationRequired(true)`) das Entsperren.
@@ -96,9 +102,9 @@ https://raw.githubusercontent.com/Fufi1925/Endcord-Dynamic-Island/main/plugin/
 ## Sicherheit & Datenschutz
 
 - **Keine** Discord-Tokens (bestätigt durch automatisierten Check analog zu Endcords `core/pluginScan.ts` — 0 `SERIOUS`-Funde).
-- **Keine** Tracking-Dienste, **keine** externen Server.
-- Netzwerkzugriff nur lokal auf `127.0.0.1:47615` mit **gegenseitigem HMAC-SHA256-Challenge-Response** (Constant-Time-Vergleich).
-- Keine Root-Rechte, keine Overlays, keine versteckte Mikrofonaktivierung.
+- **Keine** Tracking-Dienste. Profilbilder kommen vom Discord-CDN.
+- Anrufsteuerung nur lokal auf `127.0.0.1:47615` mit **gegenseitigem HMAC-SHA256-Challenge-Response** (Constant-Time-Vergleich).
+- Keine Root-Rechte, optionales Overlay, keine versteckte Mikrofonaktivierung.
 - Alle Notification-Buttons sind `FLAG_IMMUTABLE` und ab Android 12 durch `setAuthenticationRequired(true)` auf dem Sperrbildschirm geschützt.
 - Minimale Berechtigungen: `INTERNET`, `POST_NOTIFICATIONS`, `POST_PROMOTED_NOTIFICATIONS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`.
 
