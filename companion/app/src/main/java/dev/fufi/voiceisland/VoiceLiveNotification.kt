@@ -138,15 +138,34 @@ class VoiceLiveNotification(private val context: Context) {
         return bmp
     }
 
-    private fun participantIcon(members: List<VoiceIslandSpec.CallMember>): Bitmap {
+    private fun participantIcon(members: List<VoiceIslandSpec.CallMember>, memberCount: Int): Bitmap {
         val bitmap = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        val radius = if (members.size == 1) 76f else 39f
-        members.take(4).forEachIndexed { index, member ->
-            val x = if (members.size == 1) 96f else 54f + (index % 2) * 84f
-            val y = if (members.size <= 2) 96f else 54f + (index / 2) * 84f
-            paint.color = if (member.speaking) Color.GREEN else Color.DKGRAY
+        val count = minOf(members.size, 8)
+        val slots = count + if (memberCount > count) 1 else 0
+        val columns = if (slots > 4) 3 else minOf(slots, 2)
+        val rows = (slots + columns - 1) / columns
+        val step = 168f / columns
+        val radius = step * .43f
+        repeat(slots) { index ->
+            val row = index / columns
+            val rowSize = minOf(columns, slots - row * columns)
+            val x = 96f + (index % columns - (rowSize - 1) / 2f) * step
+            val y = 96f + (row - (rows - 1) / 2f) * step
+            if (index == count) {
+                paint.color = Color.WHITE
+                paint.textAlign = Paint.Align.CENTER
+                paint.textSize = radius * .72f
+                canvas.drawText("+${memberCount - count}", x, y + radius * .25f, paint)
+                return@repeat
+            }
+            val member = members[index]
+            paint.color = when {
+                member.soundboard -> Color.rgb(66, 155, 255)
+                member.speaking -> Color.rgb(52, 220, 130)
+                else -> Color.DKGRAY
+            }
             canvas.drawCircle(x, y, radius + 3f, paint)
             val avatar = AvatarLoader.cached(member.avatarUrl)
             canvas.save()
@@ -188,6 +207,7 @@ class VoiceLiveNotification(private val context: Context) {
         leaveIntent: PendingIntent?,
         experimentalHyperOsFocus: Boolean,
         members: List<VoiceIslandSpec.CallMember> = emptyList(),
+        memberCount: Int = members.size,
         waveLevels: List<Float> = emptyList()
     ): Notification {
         ensureChannels()
@@ -207,7 +227,7 @@ class VoiceLiveNotification(private val context: Context) {
         ))
         val waveformIcon = Icon.createWithBitmap(
             if (members.isEmpty()) drawWaveformBitmap(spec.speaking, spec.muted, spec.fullMuted, waveLevels)
-            else participantIcon(members)
+            else participantIcon(members, memberCount)
         )
 
         val builder = Notification.Builder(context, CALL_CHANNEL_ID)

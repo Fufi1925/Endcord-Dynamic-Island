@@ -24,6 +24,7 @@ object VoiceIslandSpec {
         val speaking: Boolean = false,
         val video: Boolean = false,
         val screenShare: Boolean = false,
+        val soundboard: Boolean = false,
         val isMe: Boolean = false
     )
 
@@ -150,8 +151,8 @@ object VoiceIslandSpec {
         if (event == null || event.name.isBlank()) return null
         if (event.at <= 0L || nowMs - event.at > ttlMs) return null
         return when (event.type) {
-            "join" -> "${event.name} beigetreten"
-            "leave" -> "${event.name} verlassen"
+            "join" -> "${event.name} ist beigetreten"
+            "leave" -> "${event.name} hat den Call verlassen"
             else -> null
         }
     }

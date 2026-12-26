@@ -235,7 +235,7 @@ class CallService : Service() {
             when (action) {
                 "mute" -> {
                     testState = testing.copy(muted = value, selfMuted = value)
-                    render(testState)
+                    syncTestProfile()
                 }
                 "deafen" -> {
                     testState = testing.copy(
@@ -243,13 +243,25 @@ class CallService : Service() {
                         selfDeafened = value,
                         muted = if (value) true else testing.selfMuted
                     )
-                    render(testState)
+                    syncTestProfile()
                 }
                 "leave" -> stopTestCall()
             }
             return
         }
         server?.command(action, value, channelId)
+    }
+
+    private fun syncTestProfile() {
+        val state = testState ?: return
+        val talking = state.speaking && !state.muted && !state.deafened
+        testState = state.copy(
+            selfSpeaking = talking,
+            members = state.members.map {
+                if (it.isMe) it.copy(muted = state.muted, deafened = state.deafened, speaking = talking) else it
+            }
+        )
+        render(testState)
     }
 
     private fun startTestCall() {
@@ -267,12 +279,16 @@ class CallService : Service() {
             speaking = false,
             selfSpeaking = false,
             speakingNames = emptyList(),
-            memberCount = 4,
+            memberCount = 8,
             members = listOf(
                 VoiceIslandSpec.CallMember(id = "me", name = "Du", isMe = true),
                 VoiceIslandSpec.CallMember(id = "u2", name = "Alex", video = true),
                 VoiceIslandSpec.CallMember(id = "u3", name = "Mia", muted = true),
-                VoiceIslandSpec.CallMember(id = "u4", name = "Jonas", deafened = true, muted = true)
+                VoiceIslandSpec.CallMember(id = "u4", name = "Jonas", deafened = true, muted = true),
+                VoiceIslandSpec.CallMember("u5", "Noah", screenShare = true),
+                VoiceIslandSpec.CallMember("u6", "Kim"),
+                VoiceIslandSpec.CallMember("u7", "Ella"),
+                VoiceIslandSpec.CallMember("u8", "Ben")
             ),
             video = false,
             screenShare = false,
@@ -308,17 +324,14 @@ class CallService : Service() {
         render(testState)
     }
 
-    private var testEventFlip = false
 
     private fun triggerTestEvent() {
         val testing = testState ?: return
-        testEventFlip = !testEventFlip
-        val evt = if (testEventFlip) {
-            VoiceIslandSpec.CallEvent(type = "join", name = "Mia", at = System.currentTimeMillis())
-        } else {
-            VoiceIslandSpec.CallEvent(type = "leave", name = "Jonas", at = System.currentTimeMillis())
-        }
-        testState = testing.copy(lastEvent = evt)
+        val joining = testing.members.none { it.id == "guest" }
+        val roster = if (joining) testing.members + VoiceIslandSpec.CallMember("guest", "Sam")
+            else testing.members.filterNot { it.id == "guest" }
+        val evt = VoiceIslandSpec.CallEvent(if (joining) "join" else "leave", "Sam", System.currentTimeMillis())
+        testState = testing.copy(lastEvent = evt, members = roster, memberCount = roster.size)
         render(testState)
     }
 
@@ -428,7 +441,7 @@ class CallService : Service() {
         }
 
         activeRenderState = state
-        state.members.take(4).map { it.avatarUrl }.distinct().forEach { url ->
+        state.members.take(8).map { it.avatarUrl }.distinct().forEach { url ->
             if (url.isNotBlank() && AvatarLoader.cached(url) == null) {
                 AvatarLoader.load(url) { bitmap ->
                     if (bitmap != null && activeRenderState?.channelId == state.channelId) {
@@ -490,6 +503,7 @@ class CallService : Service() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             ),
             members = state.members,
+            memberCount = state.memberCount,
             deleteIntent = deletePi,
             muteIntent = mutePi,
             deafenIntent = deafenPi,
@@ -577,6 +591,7 @@ class CallService : Service() {
                         speaking = obj.optBoolean("speaking", false),
                         video = obj.optBoolean("video", false),
                         screenShare = obj.optBoolean("screenShare", false),
+                        soundboard = obj.optBoolean("soundboard", false),
                         isMe = obj.optBoolean("isMe", false)
                     )
                 )

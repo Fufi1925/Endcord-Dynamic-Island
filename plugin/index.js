@@ -135,6 +135,7 @@
   var FLUX_EVENTS = [
     "VOICE_CHANNEL_SELECT",
     "VOICE_STATE_UPDATES",
+    "VOICE_CHANNEL_EFFECT_SEND",
     "SPEAKING",
     "LOCAL_SPEAKING_STATE_CHANGED",
     "CHANNEL_UPDATES",
@@ -160,6 +161,11 @@
   var channelId = null;
   var startedAt = 0;
   var lastSent = "";
+  var soundTimers = Object.create(null);
+  function clearSounds() {
+    Object.keys(soundTimers).forEach(function (id) { clearTimeout(soundTimers[id]); });
+    soundTimers = Object.create(null);
+  }
   var speakingUsers = {};
   var knownMembers = {};
   var hasMemberBaseline = false;
@@ -317,6 +323,7 @@
         muted: mMuted,
         deafened: mDeaf,
         speaking: !!(storage.speakingIndicator && speakingUsers[uid] && !mMuted && !mDeaf),
+        soundboard: soundTimers[uid] !== undefined,
         video: !!vs.selfVideo,
         screenShare: !!vs.selfStream,
         isMe: isMe
@@ -324,7 +331,8 @@
     }
     out.sort(function (a, b) {
       if (a.isMe !== b.isMe) return a.isMe ? -1 : 1;
-      if (a.speaking !== b.speaking) return a.speaking ? -1 : 1;
+      if (keys.length > 8 && a.soundboard !== b.soundboard) return a.soundboard ? -1 : 1;
+      if (keys.length > 8 && a.speaking !== b.speaking) return a.speaking ? -1 : 1;
       return a.name.localeCompare(b.name);
     });
     return out;
@@ -367,6 +375,7 @@
       log("channel changed:", channelId, "->", nextId);
       channelId = nextId;
       startedAt = nextId ? Date.now() : 0;
+      clearSounds();
       speakingUsers = {};
       knownMembers = {};
       hasMemberBaseline = false;
@@ -439,6 +448,11 @@
         hasMemberBaseline = true;
       }
       knownMembers = nextMap;
+    } else {
+      clearSounds();
+      knownMembers = {};
+      hasMemberBaseline = false;
+      lastCallEvent = null;
     }
 
     var sp = storage.speakingIndicator ? getSpeakingSummary(meId) : { speaking: false, selfSpeaking: false, names: [] };
@@ -706,6 +720,21 @@
       function makeHandler(eventName) {
         return function (payload) {
           if (!running) return;
+          if (eventName === "VOICE_CHANNEL_EFFECT_SEND") {
+            if (!channelId || !payload || !storage.showMembers) return;
+            var effect = payload.effect || payload;
+            var source = String(effect.userId || effect.user_id || payload.userId || "");
+            var room = effect.channelId || effect.channel_id || payload.channelId;
+            if (String(room) !== String(channelId) || !knownMembers[source]) return;
+            if (effect.soundId == null && effect.sound_id == null) return;
+            if (soundTimers[source] !== undefined) clearTimeout(soundTimers[source]);
+            soundTimers[source] = setTimeout(function () {
+              delete soundTimers[source];
+              update();
+            }, 1800);
+            update();
+            return;
+          }
           if (eventName === "SPEAKING" || eventName === "LOCAL_SPEAKING_STATE_CHANGED") {
             if (!channelId || !payload) return;
             if (payload.channelId && String(payload.channelId) !== String(channelId)) return;
@@ -832,6 +861,7 @@
   function onUnload() {
     unregisterListeners();
     running = false;
+    clearSounds();
     sendInactiveAndClose();
     channelId = null;
     startedAt = 0;

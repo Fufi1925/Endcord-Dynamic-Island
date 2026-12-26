@@ -618,14 +618,17 @@ fun CallPreview(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = statusText,
-                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = if (eventBanner == null) Modifier else Modifier
+                        .background(if (snapshot.lastEvent?.type == "join") Color(0x2227DB92) else Color(0x22FFAB60), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    style = if (eventBanner == null) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelMedium,
                     color = when {
                         eventBanner != null && snapshot.lastEvent?.type == "join" -> colors.voiceGreen
                         eventBanner != null && snapshot.lastEvent?.type == "leave" -> Color(0xFFFFB070)
                         hasActiveCall && snapshot.deafened -> Color(0xFFFF8E99)
                         else -> previewSecondary
                     },
-                    maxLines = 1,
+                    maxLines = if (eventBanner != null) 2 else 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -657,9 +660,7 @@ fun CallPreview(
             exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                Spacer(modifier = Modifier.height(ViSpacing.md))
-                HorizontalDivider(thickness = 0.75.dp, color = Color(0x24FFFFFF))
-                Spacer(modifier = Modifier.height(ViSpacing.md))
+                Spacer(Modifier.height(8.dp))
 
                 val infoParts = mutableListOf<String>()
                 if (snapshot.activeGuildName.isNotBlank()) infoParts.add(snapshot.activeGuildName)
@@ -684,19 +685,8 @@ fun CallPreview(
 
                 // Profilbilder + Status (Stumm / Full-Mute direkt neben dem Profilbild)
                 if (snapshot.members.isNotEmpty()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color(0x14FFFFFF))
-                            .padding(horizontal = ViSpacing.md, vertical = ViSpacing.sm),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        snapshot.members.forEach { member ->
-                            MemberRow(member = member)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(ViSpacing.md))
+                    ParticipantGrid(snapshot.members, snapshot.memberCount)
+                    Spacer(Modifier.height(10.dp))
                 }
 
                 // Beschriftete Glas-Buttons: Stumm · Full Mute · Verlassen
@@ -761,18 +751,22 @@ private fun MemberAvatar(
             AvatarLoader.load(member.avatarUrl) { loaded -> bitmap = loaded }
         }
     }
-    val ringColor = when {
+    val ringColor by animateColorAsState(when {
+        member.soundboard -> Color(0xFF429BFF)
         member.deafened -> Color(0xFFFF6B7A)
         member.speaking -> colors.voiceGreen
         else -> Color(0x33FFFFFF)
-    }
-    val fallbackBg = AVATAR_PALETTE[abs(member.name.hashCode()) % AVATAR_PALETTE.size]
+    }, tween(150), label = "participant-ring")
+    val active = member.soundboard || member.speaking
+    val fallbackBg = AVATAR_PALETTE[Math.floorMod(member.name.hashCode(), AVATAR_PALETTE.size)]
     val initial = member.name.firstOrNull()?.uppercaseChar()?.toString() ?: "?"
 
     Box(
         modifier = Modifier
             .size(size)
-            .border(width = if (member.speaking) 2.dp else 1.dp, color = ringColor, shape = CircleShape)
+            .background(ringColor.copy(alpha = if (active) .3f else 0f), CircleShape)
+            .padding(2.dp)
+            .border(width = if (active) 2.dp else 1.dp, color = ringColor, shape = CircleShape)
             .padding(2.dp)
             .clip(CircleShape)
             .background(fallbackBg),
@@ -797,64 +791,52 @@ private fun MemberAvatar(
 }
 
 @Composable
-private fun MemberRow(member: VoiceIslandSpec.CallMember) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+private fun ParticipantGrid(members: List<VoiceIslandSpec.CallMember>, total: Int) {
+    val visible = members.take(8)
+    val extra = total - visible.size
+    val columns = if (visible.size > 4) (visible.size + 1) / 2 else visible.size
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(Color(0x18000000)).padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f).padding(end = ViSpacing.sm)
-        ) {
-            MemberAvatar(member = member, size = 32.dp)
-            if (member.deafened) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_headset_off),
-                    contentDescription = stringResource(R.string.overview_audio_disabled),
-                    tint = Color(0xFFFF8E99),
-                    modifier = Modifier.size(16.dp)
-                )
-            } else if (member.muted) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_mic_off),
-                    contentDescription = stringResource(R.string.overview_mic_muted),
-                    tint = Color(0xFF9CA3AF),
-                    modifier = Modifier.size(16.dp)
-                )
+        visible.chunked(columns.coerceAtLeast(1)).forEachIndexed { index, row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically) {
+                row.forEach { member ->
+                    Column(Modifier.weight(1f, fill = false).width(62.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                            MemberAvatar(member, 40.dp)
+                            if (member.deafened || member.muted) {
+                                Icon(
+                                    painterResource(if (member.deafened) R.drawable.ic_headset_off else R.drawable.ic_mic_off),
+                                    stringResource(if (member.deafened) R.string.overview_audio_disabled else R.string.overview_mic_muted),
+                                    Modifier.align(Alignment.BottomEnd).size(19.dp)
+                                        .background(if (member.deafened) Color(0xFFBD3656) else Color(0xFF384457), CircleShape)
+                                        .padding(3.dp),
+                                    tint = Color.White
+                                )
+                            }
+                        }
+                        Text(member.name, color = Color.White, style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val detail = when {
+                            member.soundboard -> "Soundboard"
+                            member.screenShare -> stringResource(R.string.overview_stream)
+                            member.video -> stringResource(R.string.overview_video)
+                            else -> null
+                        }
+                        if (detail != null) Text(detail, color = Color(0xFF91CCFF), fontSize = 10.sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (extra > 0 && index == 1) {
+                    Text("+$extra", color = Color(0xFFDCE7FF), style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.background(Color(0x334D88FF), CircleShape).padding(6.dp))
+                }
             }
-            Spacer(modifier = Modifier.width(ViSpacing.sm))
-            Text(
-                text = member.name,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontWeight = if (member.isMe || member.speaking) FontWeight.Medium else FontWeight.Normal
-                ),
-                color = Color(0xFFF3F4F6),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        // Direkt neben dem Profilbild: Stumm / Full-Mute / Video / Stream
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (member.video) {
-                Text(
-                    text = stringResource(R.string.overview_video),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFAEB5C0)
-                )
-            }
-            if (member.screenShare) {
-                Text(
-                    text = stringResource(R.string.overview_stream),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFAEB5C0)
-                )
-            }
-
         }
     }
 }

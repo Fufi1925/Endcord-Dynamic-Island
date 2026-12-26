@@ -118,8 +118,8 @@ class VoiceLiveNotificationTest {
         val joinEvent = VoiceIslandSpec.CallEvent(type = "join", name = "Mia", at = 10_000L)
         val leaveEvent = VoiceIslandSpec.CallEvent(type = "leave", name = "Jonas", at = 10_000L)
 
-        assertEquals("Mia beigetreten", VoiceIslandSpec.formatCallEventBanner(joinEvent, nowMs = 12_000L))
-        assertEquals("Jonas verlassen", VoiceIslandSpec.formatCallEventBanner(leaveEvent, nowMs = 12_000L))
+        assertEquals("Mia ist beigetreten", VoiceIslandSpec.formatCallEventBanner(joinEvent, nowMs = 12_000L))
+        assertEquals("Jonas hat den Call verlassen", VoiceIslandSpec.formatCallEventBanner(leaveEvent, nowMs = 12_000L))
         assertNull(VoiceIslandSpec.formatCallEventBanner(joinEvent, nowMs = 15_000L))
         assertNull(VoiceIslandSpec.formatCallEventBanner(null, nowMs = 12_000L))
 
@@ -130,8 +130,8 @@ class VoiceLiveNotificationTest {
             lastEvent = joinEvent
         )
         val joinSpec = VoiceIslandSpec.buildNotificationSpec(withJoin, canPromote = true, nowMs = 11_000L)!!
-        assertEquals("Mia beigetreten", joinSpec.contentText)
-        assertEquals("Mia beigetreten", joinSpec.shortCriticalText)
+        assertEquals("Mia ist beigetreten", joinSpec.contentText)
+        assertEquals("Mia ist beigetreten", joinSpec.shortCriticalText)
     }
 
     @Test

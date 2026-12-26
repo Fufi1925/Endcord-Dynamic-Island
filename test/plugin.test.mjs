@@ -506,3 +506,24 @@ test("Lokales Full Mute beendet die Sprechaktivität und aktualisiert das Profil
   assert.equal(state.members[0].deafened, true);
   assert.equal(state.members[0].speaking, false);
 });
+
+test("Soundboard markiert nur den Absender im aktiven Kanal und läuft ab", () => {
+  const t = setup();
+  t.plugin.onLoad();
+  const s = t.login();
+  const effect = payload => t.dispatch("VOICE_CHANNEL_EFFECT_SEND", payload);
+  const active = () => s.sent.at(-1).members.filter(m => m.soundboard).map(m => m.id);
+  effect({channelId:"2", userId:"u2", soundId:"99"});
+  effect({channelId:"1", userId:"u2", emoji:{}});
+  assert.deepEqual(active(), []);
+  effect({channel_id:"1", user_id:"u2", sound_id:"99"});
+  assert.deepEqual(active(), ["u2"]);
+  const first = t.timers.at(-1);
+  effect({channelId:"1", userId:"u2", soundId:"88"});
+  assert.ok(first.cleared);
+  t.timers.at(-1).fn();
+  assert.deepEqual(active(), []);
+  effect({channelId:"1", userId:"u2", soundId:"88"});
+  t.plugin.onUnload();
+  assert.ok(t.timers.at(-1).cleared);
+});
