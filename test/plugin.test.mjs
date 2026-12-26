@@ -492,3 +492,17 @@ test("Entladen räumt sämtliche Listener, Timer und Socket sauber auf", () => {
   assert.equal(s.sent.at(-1).inCall, false);
   assert.equal(t.plugin._getStatus(), "Beendet");
 });
+
+test("Lokales Full Mute beendet die Sprechaktivität und aktualisiert das Profil", () => {
+  const t = setup();
+  t.plugin.onLoad();
+  const socket = t.login();
+  t.dispatch("LOCAL_SPEAKING_STATE_CHANGED", { isSpeaking: true });
+  assert.equal(socket.sent.at(-1).selfSpeaking, true);
+  t.d.deaf = true;
+  t.changeStore("MediaEngineStore");
+  const state = socket.sent.at(-1);
+  assert.equal(state.speaking, false);
+  assert.equal(state.members[0].deafened, true);
+  assert.equal(state.members[0].speaking, false);
+});

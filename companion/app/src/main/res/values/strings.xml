@@ -100,8 +100,8 @@
     <string name="settings_battery_open">Akku-Einstellungen öffnen</string>
     <string name="settings_focus_title">Xiaomi-Focus-Extras</string>
     <string name="settings_focus_hint">Experimentell (miui.focus.param). Standard: Aus.</string>
-    <string name="settings_fft_title">Tonhöhen-Wellenform (Audio-FFT)</string>
-    <string name="settings_fft_hint">Nutzt RECORD_AUDIO lokal nur für 5 Frequenzbänder – keine Aufnahme, kein Speichern.</string>
+    <string name="settings_fft_title">Wellenform nach Lautstärke</string>
+    <string name="settings_fft_hint">Misst mit RECORD_AUDIO sechs Frequenzbänder der gesamten Audioausgabe, wenn andere sprechen. Keine Speicherung.</string>
     <string name="settings_diagnostics">Diagnose</string>
     <string name="settings_open_android">Systemeinstellungen öffnen</string>
 

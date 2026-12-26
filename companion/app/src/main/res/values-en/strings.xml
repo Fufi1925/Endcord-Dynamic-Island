@@ -100,8 +100,8 @@
     <string name="settings_battery_open">Open battery settings</string>
     <string name="settings_focus_title">Xiaomi Focus extras</string>
     <string name="settings_focus_hint">Experimental (miui.focus.param). Off by default.</string>
-    <string name="settings_fft_title">Pitch waveform (Audio FFT)</string>
-    <string name="settings_fft_hint">Uses RECORD_AUDIO locally for 5 frequency bands only – no recording or storage.</string>
+    <string name="settings_fft_title">Audio-reactive waveform</string>
+    <string name="settings_fft_hint">Uses RECORD_AUDIO to measure six bands of device output while others speak. Nothing is stored.</string>
     <string name="settings_diagnostics">Diagnostics</string>
     <string name="settings_open_android">Open system settings</string>
 

@@ -17,7 +17,7 @@ object AvatarLoader {
     private val cache = LruCache<String, Bitmap>(32)
     private val executor = Executors.newFixedThreadPool(2)
     private val main = Handler(Looper.getMainLooper())
-    private val inflight = HashSet<String>()
+    private val inflight = mutableMapOf<String, MutableList<(Bitmap?) -> Unit>>()
 
     fun cached(url: String): Bitmap? {
         if (!isAllowedUrl(url)) return null
@@ -34,14 +34,16 @@ object AvatarLoader {
             return
         }
         synchronized(inflight) {
-            if (!inflight.add(url)) return
+            val waiting = inflight.getOrPut(url) { mutableListOf() }
+            waiting.add(onLoaded)
+            if (waiting.size > 1) return
         }
         executor.execute {
             val bitmap = runCatching {
                 val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 4000
                     readTimeout = 4000
-                    instanceFollowRedirects = true
+                    instanceFollowRedirects = false
                     setRequestProperty("User-Agent", "VoiceIsland/0.7")
                 }
                 try {
@@ -57,8 +59,8 @@ object AvatarLoader {
             }.getOrNull()
 
             if (bitmap != null) cache.put(url, bitmap)
-            synchronized(inflight) { inflight.remove(url) }
-            main.post { onLoaded(bitmap) }
+            val waiting = synchronized(inflight) { inflight.remove(url) }
+            main.post { waiting?.forEach { it(bitmap) } }
         }
     }
 

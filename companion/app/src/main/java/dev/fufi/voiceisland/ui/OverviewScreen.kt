@@ -470,7 +470,7 @@ fun VoiceWaveform(
 
     var frameTimeSec by remember { mutableDoubleStateOf(0.0) }
     LaunchedEffect(isActiveWave, usingRealFft, animationsEnabled) {
-        if (!isActiveWave || !animationsEnabled) {
+        if (!isActiveWave || usingRealFft || !animationsEnabled) {
             frameTimeSec = 0.0
             return@LaunchedEffect
         }
@@ -692,7 +692,7 @@ fun CallPreview(
                             .padding(horizontal = ViSpacing.md, vertical = ViSpacing.sm),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        snapshot.members.take(8).forEach { member ->
+                        snapshot.members.forEach { member ->
                             MemberRow(member = member)
                         }
                     }
@@ -808,6 +808,21 @@ private fun MemberRow(member: VoiceIslandSpec.CallMember) {
             modifier = Modifier.weight(1f).padding(end = ViSpacing.sm)
         ) {
             MemberAvatar(member = member, size = 32.dp)
+            if (member.deafened) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_headset_off),
+                    contentDescription = stringResource(R.string.overview_audio_disabled),
+                    tint = Color(0xFFFF8E99),
+                    modifier = Modifier.size(16.dp)
+                )
+            } else if (member.muted) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_mic_off),
+                    contentDescription = stringResource(R.string.overview_mic_muted),
+                    tint = Color(0xFF9CA3AF),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
             Spacer(modifier = Modifier.width(ViSpacing.sm))
             Text(
                 text = member.name,
@@ -839,21 +854,7 @@ private fun MemberRow(member: VoiceIslandSpec.CallMember) {
                     color = Color(0xFFAEB5C0)
                 )
             }
-            if (member.deafened) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_headset_off),
-                    contentDescription = stringResource(R.string.overview_audio_disabled),
-                    tint = Color(0xFFFF8E99),
-                    modifier = Modifier.size(16.dp)
-                )
-            } else if (member.muted) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_mic_off),
-                    contentDescription = stringResource(R.string.overview_mic_muted),
-                    tint = Color(0xFF9CA3AF),
-                    modifier = Modifier.size(16.dp)
-                )
-            }
+
         }
     }
 }

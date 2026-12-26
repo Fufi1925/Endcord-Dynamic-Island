@@ -38,7 +38,8 @@ class AudioLevelMonitor(private val context: Context) {
         if (isActive) return true
         if (!hasPermission()) return false
         return runCatching {
-            val v = Visualizer(0).apply {
+            visualizer = Visualizer(0)
+            visualizer!!.apply {
                 val range = Visualizer.getCaptureSizeRange()
                 captureSize = min(range[1], 256).coerceAtLeast(range[0])
                 setDataCaptureListener(
@@ -64,7 +65,7 @@ class AudioLevelMonitor(private val context: Context) {
                 )
                 enabled = true
             }
-            visualizer = v
+            check(visualizer?.enabled == true)
             isActive = true
             true
         }.getOrElse {
@@ -113,8 +114,8 @@ class AudioLevelMonitor(private val context: Context) {
     fun stop() {
         runCatching {
             visualizer?.enabled = false
-            visualizer?.release()
         }
+        runCatching { visualizer?.release() }
         visualizer = null
         isActive = false
         hasSignal = false

@@ -92,7 +92,8 @@ class VoiceLiveNotification(private val context: Context) {
         speaking: Boolean,
         muted: Boolean,
         fullMuted: Boolean,
-        waveLevels: List<Float>
+        waveLevels: List<Float>,
+        maskOnly: Boolean = false
     ): Bitmap {
         val size = 96
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -106,7 +107,7 @@ class VoiceLiveNotification(private val context: Context) {
                 else -> Color.parseColor("#181C24")
             }
         }
-        canvas.drawCircle(size / 2f, size / 2f, size / 2f, bgPaint)
+        if (!maskOnly) canvas.drawCircle(size / 2f, size / 2f, size / 2f, bgPaint)
 
         val barColor = when {
             fullMuted -> Color.parseColor("#FF6B7A")
@@ -115,7 +116,7 @@ class VoiceLiveNotification(private val context: Context) {
             else -> Color.parseColor("#FFFFFF")
         }
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = barColor
+            color = if (maskOnly) Color.WHITE else barColor
             strokeWidth = 6.5f
             strokeCap = Paint.Cap.ROUND
             style = Paint.Style.STROKE
@@ -137,6 +138,47 @@ class VoiceLiveNotification(private val context: Context) {
         return bmp
     }
 
+    private fun participantIcon(members: List<VoiceIslandSpec.CallMember>): Bitmap {
+        val bitmap = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        val radius = if (members.size == 1) 76f else 39f
+        members.take(4).forEachIndexed { index, member ->
+            val x = if (members.size == 1) 96f else 54f + (index % 2) * 84f
+            val y = if (members.size <= 2) 96f else 54f + (index / 2) * 84f
+            paint.color = if (member.speaking) Color.GREEN else Color.DKGRAY
+            canvas.drawCircle(x, y, radius + 3f, paint)
+            val avatar = AvatarLoader.cached(member.avatarUrl)
+            canvas.save()
+            canvas.clipPath(android.graphics.Path().apply {
+                addCircle(x, y, radius, android.graphics.Path.Direction.CW)
+            })
+            if (avatar != null) {
+                canvas.drawBitmap(avatar, null, android.graphics.RectF(x-radius, y-radius, x+radius, y+radius), paint)
+            } else {
+                paint.color = Color.WHITE
+                paint.textAlign = Paint.Align.CENTER
+                paint.textSize = radius
+                canvas.drawText(member.name.take(1), x, y + radius * .35f, paint)
+            }
+            canvas.restore()
+            if (member.deafened || member.muted) {
+                val cx = x + radius * .55f
+                val cy = y + radius * .55f
+                paint.color = if (member.deafened) Color.rgb(190, 36, 55) else Color.BLACK
+                canvas.drawCircle(cx, cy, radius * .48f, paint)
+                val icon = if (member.deafened) R.drawable.ic_headset_off else R.drawable.ic_mic_off
+                context.getDrawable(icon)?.mutate()?.apply {
+                    setTint(Color.WHITE)
+                    val half = radius * .37f
+                    setBounds((cx-half).toInt(), (cy-half).toInt(), (cx+half).toInt(), (cy+half).toInt())
+                    draw(canvas)
+                }
+            }
+        }
+        return bitmap
+    }
+
     fun buildCallNotification(
         spec: VoiceIslandSpec.NotificationSpec,
         openAppIntent: PendingIntent,
@@ -145,6 +187,7 @@ class VoiceLiveNotification(private val context: Context) {
         deafenIntent: PendingIntent?,
         leaveIntent: PendingIntent?,
         experimentalHyperOsFocus: Boolean,
+        members: List<VoiceIslandSpec.CallMember> = emptyList(),
         waveLevels: List<Float> = emptyList()
     ): Notification {
         ensureChannels()
@@ -159,12 +202,16 @@ class VoiceLiveNotification(private val context: Context) {
             spec.muted -> Color.parseColor("#9CA3AF")
             else -> Color.parseColor("#FFFFFF")
         }
-        val smallIconRes = if (spec.speaking) R.drawable.ic_stat_voice_speaking else R.drawable.ic_stat_voice_line
-        val waveformBmp = drawWaveformBitmap(spec.speaking, spec.muted, spec.fullMuted, waveLevels)
-        val waveformIcon = Icon.createWithBitmap(waveformBmp)
+        val smallIcon = Icon.createWithBitmap(drawWaveformBitmap(
+            spec.speaking, spec.muted, spec.fullMuted, waveLevels, maskOnly = true
+        ))
+        val waveformIcon = Icon.createWithBitmap(
+            if (members.isEmpty()) drawWaveformBitmap(spec.speaking, spec.muted, spec.fullMuted, waveLevels)
+            else participantIcon(members)
+        )
 
         val builder = Notification.Builder(context, CALL_CHANNEL_ID)
-            .setSmallIcon(smallIconRes)
+            .setSmallIcon(smallIcon)
             .setLargeIcon(waveformIcon)
             .setColor(accentColor)
             .setContentTitle(spec.title)

@@ -81,12 +81,12 @@ class CallService : Service() {
                 return
             }
             val fftActive = audioMonitor.isActive && audioMonitor.hasSignal
-            val isSpeakingNow = state.speaking || fftActive
+            val isSpeakingNow = state.speaking
             if (!isSpeakingNow && !audioMonitor.isActive) {
                 stopWaveLoop()
                 return
             }
-            val levels = if (audioMonitor.isActive && audioMonitor.hasSignal) {
+            val levels = if (fftActive && !state.selfSpeaking) {
                 audioMonitor.lastLevels.toList()
             } else if (state.speaking) {
                 val elapsed = (System.currentTimeMillis() - waveStartMs) / 1000.0
@@ -103,14 +103,14 @@ class CallService : Service() {
                 it.copy(
                     waveLevels = levels,
                     speaking = isSpeakingNow,
-                    usingRealFft = audioMonitor.isActive
+                    usingRealFft = audioMonitor.isActive && audioMonitor.hasSignal && !state.selfSpeaking
                 )
             }
 
             val now = System.currentTimeMillis()
-            // Schnelleres Bitmap-Update (~9 FPS statt ~3,8 FPS) während gesprochen wird;
+            // Systembenachrichtigung nur während des Sprechens aktualisieren,
             // bei Stille sofort 0 Updates/s.
-            if (now - lastNotifWavePushMs >= 110L) {
+            if (now - lastNotifWavePushMs >= 300L) {
                 lastNotifWavePushMs = now
                 postCallNotification(state, levels, forceSpeaking = isSpeakingNow, inspectDelayed = false)
             }
@@ -120,12 +120,12 @@ class CallService : Service() {
     }
 
     private fun startWaveLoopIfNeeded(state: VoiceIslandSpec.CallState) {
-        if (isAudioPitchEnabled(this) && audioMonitor.hasPermission()) {
+        if (state.showSpeakingIndicator && state.speaking && !state.selfSpeaking && !state.deafened && testState == null && isAudioPitchEnabled(this) && audioMonitor.hasPermission()) {
             audioMonitor.start()
         } else {
             audioMonitor.stop()
         }
-        val shouldRun = state.inCall && !state.deafened && (state.speaking || audioMonitor.isActive)
+        val shouldRun = state.inCall && !state.deafened && state.showSpeakingIndicator && state.speaking
         if (!shouldRun) {
             stopWaveLoop()
             return
@@ -329,6 +329,7 @@ class CallService : Service() {
     }
 
     override fun onDestroy() {
+        activeRenderState = null
         stopWaveLoop()
         main.removeCallbacks(clearEventRunnable)
         audioMonitor.stop()
@@ -411,22 +412,9 @@ class CallService : Service() {
         )
     }
 
-    private fun endcordLaunchIntent(): PendingIntent {
-        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val activities = runCatching { packageManager.queryIntentActivities(launcher, 0) }.getOrDefault(emptyList())
-        val match = activities.firstOrNull {
-            it.loadLabel(packageManager).toString().equals("Endcord", ignoreCase = true)
-        } ?: activities.firstOrNull {
-            it.activityInfo.packageName.contains("endcord", ignoreCase = true)
-        }
-        val pkg = match?.activityInfo?.packageName ?: "com.discord"
-        val target = packageManager.getLaunchIntentForPackage(pkg) ?: Intent(this, MainActivity::class.java)
-        return PendingIntent.getActivity(
-            this,
-            10,
-            target,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
+    private val avatarRefresh = Runnable {
+        val state = activeRenderState ?: return@Runnable
+        postCallNotification(state, currentSnapshot.waveLevels, state.speaking, false)
     }
 
     private fun render(state: VoiceIslandSpec.CallState?) {
@@ -440,6 +428,16 @@ class CallService : Service() {
         }
 
         activeRenderState = state
+        state.members.take(4).map { it.avatarUrl }.distinct().forEach { url ->
+            if (url.isNotBlank() && AvatarLoader.cached(url) == null) {
+                AvatarLoader.load(url) { bitmap ->
+                    if (bitmap != null && activeRenderState?.channelId == state.channelId) {
+                        main.removeCallbacks(avatarRefresh)
+                        main.postDelayed(avatarRefresh, 80L)
+                    }
+                }
+            }
+        }
         val evt = state.lastEvent
         if (evt != null && evt.at > 0L && evt.at != lastScheduledEventAt) {
             lastScheduledEventAt = evt.at
@@ -487,7 +485,11 @@ class CallService : Service() {
 
         val notification = notifier.buildCallNotification(
             spec = spec,
-            openAppIntent = endcordLaunchIntent(),
+            openAppIntent = PendingIntent.getActivity(
+                this, 10, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            ),
+            members = state.members,
             deleteIntent = deletePi,
             muteIntent = mutePi,
             deafenIntent = deafenPi,
@@ -521,7 +523,7 @@ class CallService : Service() {
                     members = state.members,
                     lastEvent = state.lastEvent,
                     waveLevels = waveLevels,
-                    usingRealFft = audioMonitor.isActive,
+                    usingRealFft = audioMonitor.isActive && audioMonitor.hasSignal && !state.selfSpeaking,
                     video = state.video,
                     screenShare = state.screenShare,
                     isTesting = testState != null,

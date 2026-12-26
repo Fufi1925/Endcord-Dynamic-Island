@@ -316,7 +316,7 @@
         avatarUrl: getUserAvatarUrl(uid),
         muted: mMuted,
         deafened: mDeaf,
-        speaking: !!(speakingUsers[uid] && !mDeaf),
+        speaking: !!(storage.speakingIndicator && speakingUsers[uid] && !mMuted && !mDeaf),
         video: !!vs.selfVideo,
         screenShare: !!vs.selfStream,
         isMe: isMe
@@ -403,6 +403,15 @@
     var guildName = getGuildName(channel, kind);
     var memberCount = storage.showMembers ? getMemberCount(nextId) : 0;
     var members = storage.showMembers ? getMembers(nextId, meId) : [];
+
+    for (var i = 0; i < members.length; i++) {
+      if (!members[i].isMe) continue;
+      members[i].deafened = selfDeafened || serverDeafened;
+      members[i].muted = selfMuted || serverMuted || members[i].deafened || members[i].muted;
+      if (members[i].muted) members[i].speaking = false;
+      break;
+    }
+    if (selfMuted || selfDeafened || serverMuted || serverDeafened) delete speakingUsers[meId];
 
     // Join-/Leave-Erkennung (erst ab zweitem Snapshot, niemals beim eigenen Beitritt)
     if (storage.showMembers) {
