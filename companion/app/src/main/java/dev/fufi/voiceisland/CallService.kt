@@ -163,10 +163,9 @@ class CallService : Service() {
                 token = token(this),
                 onState = { message ->
                     main.post {
-                        if (testState != null) return@post
                         val parsed = parseState(message)
                         lastCallState = parsed
-                        render(parsed)
+                        if (testState == null) render(parsed)
                     }
                 },
                 onConnection = { connected, detail ->

@@ -325,6 +325,32 @@ test("Falscher Server-Beweis: Verbindung geschlossen, keine Befehle ausgeführt"
   assert.deepEqual(t.calls, []);
   assert.equal(s.closed, true);
   assert.match(t.plugin._getStatus(), /stimmt nicht überein/);
+  assert.equal(t.timers.at(-1).ms, 500);
+  t.timers.at(-1).fn();
+  assert.equal(t.sockets.length, 2);
+});
+
+test("Teilnehmerwechsel über die Anzeigegrenze erzeugen keine falschen Ereignisse", () => {
+  const voiceMap = { me: {} };
+  for (let i = 0; i < 13; i++) voiceMap[`u${i}`] = {};
+  const t = setup({}, { voiceStates: voiceMap });
+  t.plugin.onLoad();
+  const s = t.login();
+  assert.equal(s.sent.at(-1).members.length, 12);
+  t.dispatch("SPEAKING", { userId: "u12", speakingFlags: 1 });
+  assert.equal(s.sent.at(-1).event, null);
+  delete voiceMap.u12;
+  t.dispatch("VOICE_STATE_UPDATES", { voiceStates: [{ userId: "u12", channelId: null }] });
+  assert.equal(s.sent.at(-1).event.type, "leave");
+});
+
+test("Sprechereignisse anderer Kanäle werden ignoriert", () => {
+  const t = setup();
+  t.plugin.onLoad();
+  const s = t.login();
+  const count = s.sent.length;
+  t.dispatch("SPEAKING", { userId: "u2", channelId: "other", speakingFlags: 1 });
+  assert.equal(s.sent.length, count);
 });
 
 test("Filter für Server-Voice, DM-Anruf, Gruppenanruf und channelName", () => {

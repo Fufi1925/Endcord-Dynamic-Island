@@ -327,7 +327,7 @@
       if (a.speaking !== b.speaking) return a.speaking ? -1 : 1;
       return a.name.localeCompare(b.name);
     });
-    return out.slice(0, 12);
+    return out;
   }
 
   function getUserDisplayName(userId) {
@@ -452,7 +452,7 @@
       selfSpeaking: sp.selfSpeaking,
       speakingNames: storage.showMembers ? sp.names : [],
       memberCount: memberCount,
-      members: members,
+      members: members.slice(0, 12),
       event: lastCallEvent,
       video: video,
       screenShare: screenShare,
@@ -663,6 +663,7 @@
         log("server HMAC mismatch, closing socket");
         closeSocket();
         setStatus("Kopplungscode stimmt nicht überein", "HMAC mismatch");
+        scheduleReconnect();
         return;
       }
       authed = true;
@@ -698,6 +699,7 @@
           if (!running) return;
           if (eventName === "SPEAKING" || eventName === "LOCAL_SPEAKING_STATE_CHANGED") {
             if (!channelId || !payload) return;
+            if (payload.channelId && String(payload.channelId) !== String(channelId)) return;
             var meUid = getCurrentUserId();
             var uid = payload.userId ? String(payload.userId) : (eventName === "LOCAL_SPEAKING_STATE_CHANGED" ? meUid : null);
             if (!uid) return;
