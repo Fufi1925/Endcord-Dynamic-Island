@@ -1,4 +1,4 @@
-# Endcord Voice Island (v0.7.0)
+# Endcord Voice Island (App 0.8.0, Plugin 0.7.0)
 
 Zeigt Discord-Voice-Channels und Anrufe aus **Endcord Mobile Next** als natives **Android 16/17 Live Update** (Promoted Ongoing Notification) an — auf Xiaomi/POCO mit HyperOS 3.1+/4 nach Systemrichtlinien für die native **Dynamic Island / Super Island**.
 
@@ -27,7 +27,7 @@ Die frühere Einzeldatei `native/VoiceLiveNotification.kt` (aus Commit `7545bee`
 | React Native | 0.86.0 / Hermes (reines JS-HMAC-SHA256 ohne WebCrypto) |
 | Loader | EndcordXposed 1.0.0 |
 | Android | 16 / 17 (SDK 36/37 für Live Updates; Begleit-App ab Android 12 / minSdk 31 als Fallback) |
-| OEM / UI | Xiaomi / POCO HyperOS 4 (offizielle Android Live Updates; optionale experimentelle `miui.focus.param`-Extras standardmäßig **aus**) |
+| OEM / UI | Xiaomi / POCO HyperOS 4 (native Android Live Updates, Anzeige je nach Gerät und Systemversion) |
 
 ---
 
@@ -46,19 +46,22 @@ https://raw.githubusercontent.com/Fufi1925/Endcord-Dynamic-Island/main/plugin/
 ## Installation (Schritt für Schritt)
 
 1. **Begleit-App installieren:** Aus dem neuesten [GitHub Release](https://github.com/Fufi1925/Endcord-Dynamic-Island/releases) (oder dem letzten grünen Lauf unter **Actions → Build → Artefakt `voice-island-apk`**) `app-debug.apk` herunterladen und installieren.
-2. **Berechtigungen & Dienst starten:** App **Voice Island** öffnen → Benachrichtigungen erlauben → **„1. Dienst starten“**.
+2. **Berechtigungen & Dienst starten:** App **Voice Island** öffnen → Benachrichtigungen erlauben → **„Dienst starten“**.
 3. **Live Updates prüfen:** Unter **„Live-Update-Einstellungen“** sicherstellen, dass promovierte Benachrichtigungen für Voice Island erlaubt sind. In **„Akku- & App-Einstellungen (HyperOS)“** Akku auf **„Keine Einschränkungen“** setzen und bei Bedarf Autostart erlauben.
-4. **Insel testen:** **„3. Testanruf / Island testen“** antippen. Im Testmodus schalten **Mute**/**Deafen** den Zustand live um; **Auflegen** beendet den Test. Der Diagnosetext zeigt an, ob Android `FLAG_PROMOTED_ONGOING` gesetzt hat.
-5. **Kopplungscode kopieren:** **„2. Kopplungscode kopieren“** (auf Android 13+ als sensibel markiert).
+4. **Insel testen:** **„Testanruf starten“** antippen. Im Testmodus schalten **Mute**/**Deafen** den Zustand live um; **Auflegen** beendet den Test. Der Diagnosetext zeigt an, ob Android `FLAG_PROMOTED_ONGOING` gesetzt hat.
+5. **Kopplungscode kopieren:** **„Code kopieren“** (auf Android 13+ als sensibel markiert).
 6. **Endcord-Plugin installieren:** In Endcord den obigen Plugin-Link hinzufügen, **Voice Island** aktivieren und den Kopplungscode in den Plugin-Einstellungen einfügen.
 
 ---
 
-## Flüssige Island (optional)
+## Nur die eingebaute Systemanzeige
 
-In Voice Island unter **Optionen → Flüssige Island** einschalten und Androids Freigabe „Über anderen Apps einblenden“ erteilen. Während eines Anrufs erscheint direkt unter der Statusleiste eine antippbare Leiste. Die Welle zeichnet bei Sprechaktivität im Displaytakt. Die tatsächliche Bildrate hängt vom Gerät ab. Antippen zeigt bis zu acht Profilbilder, die Anzahl weiterer Teilnehmer und die Anrufsteuerung. Beim Sperren verschwindet das Overlay. Die normale Benachrichtigung bleibt verfügbar.
+Anrufe außerhalb der App erscheinen ausschließlich als native Android-Benachrichtigung. Ab Android 16 fordert Voice Island ein Live Update an, wenn das System dies erlaubt. Ohne Freigabe greift der konfigurierbare Benachrichtigungs-Fallback. Die App zeichnet keine eigene Island und benötigt keine Berechtigung zum Einblenden über anderen Apps.
 
-Ohne diese Freigabe bleibt die native Systemanzeige aktiv. HyperOS bestimmt dort Platzierung, Farben und Bildrate. Die optionale FFT nutzt RECORD_AUDIO und MODIFY_AUDIO_SETTINGS für den Ausgabemix. Profilbilder lädt die App über HTTPS vom Discord-CDN.
+- Unter dem Kanalnamen steht in der nativen Textzeile zum Beispiel „Alex, Mia +2“. Beitritt und Verlassen haben 4,5 Sekunden Vorrang. Beim Sprechen zeigt ein Punkt die aktiven Namen an. Mute, Full Mute und Soundboard werden ebenfalls berücksichtigt.
+- Die sechs Balken sind ein Android-Animationssymbol mit 25 ms pro Bild. Sprechereignisse starten und stoppen die Bewegung. SystemUI kann die Animation abspielen oder nur ein Standbild zeigen. Sie ist keine Pegelmessung und es gibt keine garantierte Bildrate.
+- Android bestimmt die Platzierung der Symbole und die endgültigen Tastenfarben. Die App gibt Blau als Akzent und Rot für Auflegen vor. Durch Antippen der Benachrichtigung gelangst du zu den Anrufdetails mit bis zu acht Profilbildern, Status und Überlaufzähler.
+- [Android Live Updates](https://developer.android.com/develop/ui/views/notifications/live-update) erlauben keine eigenen RemoteViews. Xiaomi verweist für Sprach- und Videoanrufe in den [Super-Island-Zulassungsregeln, Abschnitt 5](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=2140) auf [CallKit](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=2245). Die Begleit-App verwaltet selbst keine VoIP-Verbindung und meldet keinen zweiten Anruf an.
 
 ## Funktionen
 
@@ -68,15 +71,9 @@ Ohne diese Freigabe bleibt die native Systemanzeige aktiv. HyperOS bestimmt dort
 - **Call verlassen:** Nutzt `disconnect()` mit Fallback auf `selectVoiceChannel(null)`.
 - **Kanalgebundene, idempotente Befehle:** Verhindert doppeltes Umschalten und verwirft veraltete Befehle nach einem Channel-Wechsel.
 - **Gesprächsdauer & Channel-Name:** Chronometer ab Erkennung des Calls (wird beim Channel-Wechsel zurückgesetzt), Anzeige von Server-/Channel-Namen oder Gesprächspartnern.
-- **Endcord öffnen:** Tippen auf die Benachrichtigung/Island öffnet Endcord (Sucht Label „Endcord“, Paketname mit `endcord`, sonst `com.discord`).
-- **Liquid-Glass-App (`v0.5.0`, Jetpack Compose + Material 3):** Umgesetzt nach [`ui-design.md`](ui-design.md) und [`docs/ui-reference.svg`](docs/ui-reference.svg), verfeinert mit ruhigen transluzenten Glas-Karten, feiner Lichtkante und sanftem Hintergrund-Schimmer (ohne bunte Blur-Orbs oder Sparkles; *Reduzierte Transparenz* schaltet sauber auf opake Flächen um). Drei feste Bereiche (**Übersicht**, **Kopplung**, **Optionen**; ab `600 dp` `NavigationRail`). Neue aufklappbare Island-Vorschau mit **grüner Apple-Style Sprechlinie** (ruhige gerade Linie bei Stille, animierte Waveform beim Sprechen), Server-/Teilnehmer-/Sprecher-Infos, Video-/Stream-Status und beschrifteten Glas-Buttons **Stumm**, **Full Mute** (`Full-Mute`) und **Verlassen** sowie **„Sprechen testen“** im Testanruf.
-- **Dynamische Apple-6-Pillen-Wellenform, echte Profilbilder & Join-/Leave-Events (`v0.7.0`):**
-  - **Apple-Style 6-Pillen-Indikator:** In Ruhe **6 feine weiße Mini-Pillen** (`#FFFFFF`, wie bei iOS Dynamic Island); beim Sprechen **6 flüssige grüne Pillen** (`#34C759`) — **ohne „Spricht“-Text**.
-  - **Flüssige 60 FPS in der App:** `withFrameNanos` treibt die `VoiceWaveform` in der aufgeklappten Vorschau butterweich mit echten 60 FPS an (optional mit echten 6-Band-FFT-Werten über `AudioLevelMonitor` / `RECORD_AUDIO`, sonst weiche organische Glockenkurve).
-  - **Ehrliche Android-/HyperOS-Grenze bei geschlossener Island:** In der Benachrichtigung push't `CallService` adaptiv alle **`~300 ms` (~3 FPS)**. Android/HyperOS drosselt `NotificationManagerService.notify()` im Hintergrund systemseitig (meist ~2–4 Updates/s) und erzwingt bei `smallIcon` Monochrom — echte 30–60-FPS-Animation auf der geschlossenen System-Island ist über normale Drittanbieter-Notifications plattformbedingt nicht möglich.
-  - **Echte Discord-Profilbilder (`AvatarLoader`):** Die aufgeklappte Ansicht zeigt für jeden Teilnehmer das echte Profilbild (HTTPS-only von `cdn.discordapp.com`/`media.discordapp.net`, LRU-Cache, grüner Sprech-Ring, Initialen-Fallback) mit **Stumm-/Full-Mute-Icon direkt daneben** (keine `1`/Kreuze mehr).
-  - **Join-/Leave-Anzeige:** Tritt jemand dem Call bei oder verlässt ihn, erscheint kurz **`<Name> beigetreten`** bzw. **`<Name> verlassen`** oben in der Karte und in der Benachrichtigung (ca. `4,5 s`, im Testanruf über **„Beitritt / Verlassen testen“** probierbar).
-- **Hintergrund & Sperrbildschirm:** Foreground Service (`specialUse`), `VISIBILITY_PUBLIC`/`VISIBILITY_SECRET` umschaltbar; Aktions-Buttons verlangen ab Android 12 (`setAuthenticationRequired(true)`) das Entsperren.
+- **Anrufdetails in der App:** Material-3-Navigation mit Übersicht, Kopplung und Optionen. Das Raster zeigt Sprecher grün, Soundboard blau, Stumm und Full Mute mit eigenen Symbolen. Die optionale FFT wertet nur bei geöffneter Anrufansicht während fremder Sprechaktivität den Geräteausgabemix aus.
+- **Testanruf:** Mit „Sprechen testen“ die Systemanzeige prüfen. „Beitritt / Verlassen testen“ wechselt zwischen acht und neun Personen.
+- **Hintergrund & Sperrbildschirm:** Foreground Service (`specialUse`), `VISIBILITY_PUBLIC`/`VISIBILITY_SECRET` umschaltbar; Mikrofon- und Headset-Aktionen verlangen ab Android 12 (`setAuthenticationRequired(true)`) das Entsperren.
 - **Respektiert manuelles Wegwischen:** `setDeleteIntent` verhindert sofortiges Wiederaufpoppen für denselben Channel.
 - **Sauberes Cleanup:** Beim Deaktivieren/Entladen des Plugins werden alle Flux-Abos, Store-Listener, Timer und der WebSocket sauber entfernt und `inCall: false` gemeldet.
 
@@ -104,9 +101,9 @@ Ohne diese Freigabe bleibt die native Systemanzeige aktiv. HyperOS bestimmt dort
 - **Keine** Discord-Tokens (bestätigt durch automatisierten Check analog zu Endcords `core/pluginScan.ts` — 0 `SERIOUS`-Funde).
 - **Keine** Tracking-Dienste. Profilbilder kommen vom Discord-CDN.
 - Anrufsteuerung nur lokal auf `127.0.0.1:47615` mit **gegenseitigem HMAC-SHA256-Challenge-Response** (Constant-Time-Vergleich).
-- Keine Root-Rechte, optionales Overlay, keine versteckte Mikrofonaktivierung.
-- Alle Notification-Buttons sind `FLAG_IMMUTABLE` und ab Android 12 durch `setAuthenticationRequired(true)` auf dem Sperrbildschirm geschützt.
-- Minimale Berechtigungen: `INTERNET`, `POST_NOTIFICATIONS`, `POST_PROMOTED_NOTIFICATIONS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`.
+- Keine Root-Rechte, keine Overlays, keine versteckte Mikrofonaktivierung.
+- Alle PendingIntents sind unveränderlich. Stumm und Full Mute verlangen auf dem Sperrbildschirm eine Authentifizierung. Die Auflegen-Aktion stellt Android bereit.
+- Berechtigungen: `INTERNET`, `POST_NOTIFICATIONS`, `POST_PROMOTED_NOTIFICATIONS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `RECORD_AUDIO` und `MODIFY_AUDIO_SETTINGS` für die optionale FFT.
 
 ---
 
@@ -114,7 +111,7 @@ Ohne diese Freigabe bleibt die native Systemanzeige aktiv. HyperOS bestimmt dort
 
 | Problem | Ursache / Lösung |
 | --- | --- |
-| **„Begleit-App nicht erreichbar oder Kopplungscode falsch“** | Begleit-App öffnen, „1. Dienst starten“ prüfen, Kopplungscode neu einfügen. In HyperOS Akku „Keine Einschränkungen“ & Autostart setzen. |
+| **„Begleit-App nicht erreichbar oder Kopplungscode falsch“** | Begleit-App öffnen, „Dienst starten“ prüfen, Kopplungscode neu einfügen. In HyperOS Akku „Keine Einschränkungen“ & Autostart setzen. |
 | **„Verbindung blockiert (lokaler WebSocket nicht erlaubt)“** | Laut `ManifestPatcher.kt` kann Discord unverschlüsselte lokale Verbindungen (`ws://127.0.0.1`) blockieren, sofern der Build ohne `usesCleartextTraffic` erstellt wurde. In diesem Fall muss der Transportweg angepasst werden (z. B. lokaler EndcordXposed-Bridge-Pfad in einem eigenen APK). |
 | **Keine Dynamic Island trotz aktivem Anruf** | In der Begleit-App „Live Updates“ und „Vom System promoviert“ (`FLAG_PROMOTED_ONGOING`) prüfen. Auf Android < 16 oder ohne Promotion-Freigabe wird nur der Benachrichtigungs-Fallback angezeigt. |
 | **Mute schaltet nicht hörbar stumm** | Prüfen, ob in Endcord „FakeMute“ aktiv ist oder ob ein Server-Mute vorliegt (wird in der Benachrichtigung als „Vom Server stummgeschaltet“ angezeigt). |
@@ -125,9 +122,8 @@ Ohne diese Freigabe bleibt die native Systemanzeige aktiv. HyperOS bestimmt dort
 
 ## Bekannte Grenzen & Verifikationsstatus
 
-- **Automatisierte Tests (CI & lokal):** JavaScript-Manifest-Check, `pluginScan.ts`-Sicherheitsscan, 18 Node-Unit-Tests (`test/plugin.test.mjs`), Kotlin-Unit-Tests (`ProtocolTest.kt`, `VoiceLiveNotificationTest.kt`) und Android-Debug-Build (`assembleDebug`).
+- **Automatisierte Tests (CI & lokal):** JavaScript-Manifest-Check, `pluginScan.ts`-Sicherheitsscan, Node-Tests für das Plugin und die Overlay-Regel, Kotlin-Unit-Tests (`ProtocolTest.kt`, `VoiceLiveNotificationTest.kt`) und Android-Debug-Build (`assembleDebug`).
 - **Nur auf echtem HyperOS-4-Gerät prüfbar:** Ob HyperOS 4 die `CallStyle`/`BigTextStyle`-Notification mit `FLAG_PROMOTED_ONGOING` tatsächlich als Super Island rendert, welche Buttons in der eingeklappten/erweiterten Island erscheinen und ob Discord 353.11 im konkreten Endcord-Build `ws://127.0.0.1:47615` zulässt.
-- **Experimentelle Xiaomi-Focus-Extras (`miui.focus.param`):** Standardmäßig deaktiviert, da Xiaomis privates Focus-Protocol außerhalb Chinas/ohne Xiaomi-App-Signatur in der Regel blockiert wird.
 - **Gesprächsdauer:** Zählt ab dem Zeitpunkt, zu dem das Plugin den aktuellen Call erkennt (Discord gibt den exakten Beitrittszeitpunkt in den Stores nicht zuverlässig frei).
 - **Ohne Verlassen-Taste:** Android erlaubt `CallStyle.forOngoingCall` nur mit Auflegen-Intent; wird die Taste ausgeblendet, wechselt die App auf `BigTextStyle` (ebenfalls Live-Update-förderfähig).
 

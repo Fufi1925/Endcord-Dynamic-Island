@@ -1,19 +1,15 @@
 package dev.fufi.voiceisland
 
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.sin
 
 /**
- * Reine JVM-Logik für Benachrichtigungsinhalt, Teilnehmer, 5-Band-Wellenform,
- * Promotion-Entscheidungen und optionale HyperOS-Focus-Parameter.
+ * Reine JVM-Logik für Benachrichtigungsinhalt, Teilnehmer, 6-Band-Wellenform und Live Updates.
  */
 object VoiceIslandSpec {
     const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
     const val EXTRA_SHORT_CRITICAL_TEXT = "android.shortCriticalText"
-    const val EXTRA_MIUI_FOCUS_PARAM = "miui.focus.param"
-    const val EXTRA_MIUI_FOCUS_TICKER = "miui.focus.ticker"
-    const val HYPEROS_BUSINESS = "endcord_voice"
+    const val EVENT_TTL_MS = 4500L
 
     data class CallMember(
         val id: String,
@@ -98,7 +94,6 @@ object VoiceIslandSpec {
 
     /**
      * Ruhige Statuszeile ohne „Spricht“-Text:
-     * Die Sprechaktivität wird ausschließlich über die animierte grüne Waveform gezeigt.
      */
     fun formatMicStatus(state: CallState): String {
         if (!state.showMicStatus) return "Im Anruf"
@@ -110,6 +105,25 @@ object VoiceIslandSpec {
             state.memberCount > 0 -> "${state.memberCount} im Call"
             else -> "Verbunden"
         }
+    }
+
+    // Androids CallStyle hat eine Textzeile unter dem Titel. Die OS-Oberfläche
+    // entscheidet über den verfügbaren Platz und die Position der Symbole.
+    fun formatCallLine(state: CallState): String {
+        val status = formatMicStatus(state)
+        if (state.showMicStatus && (state.muted || state.deafened || state.serverMuted || state.serverDeafened)) {
+            return status
+        }
+        state.members.firstOrNull { it.soundboard }?.let { return "Soundboard · ${it.name}" }
+        val speakers = if (state.showSpeakingIndicator && state.speaking && !state.deafened)
+            state.speakingNames.filter { it.isNotBlank() } else emptyList()
+        if (speakers.isNotEmpty()) return "● " + speakers.take(2).joinToString(", ") +
+            if (speakers.size > 2) " +${speakers.size - 2}" else ""
+        val others = state.members.filterNot { it.isMe }
+        if (others.isEmpty()) return status
+        val names = others.take(3).joinToString(", ") { it.name }
+        val extra = maxOf(others.size, state.memberCount - state.members.count { it.isMe }) - 3
+        return if (extra > 0) "$names +$extra" else names
     }
 
     fun formatSubText(state: CallState): String {
@@ -128,11 +142,13 @@ object VoiceIslandSpec {
                 val tags = mutableListOf<String>()
                 if (m.deafened) tags.add("Full-Mute")
                 else if (m.muted) tags.add("Stumm")
+                if (m.soundboard) tags.add("Soundboard")
                 if (m.video) tags.add("Video")
                 if (m.screenShare) tags.add("Stream")
                 if (tags.isEmpty()) m.name else "${m.name} (${tags.joinToString(", ")})"
             }
             lines.add(formattedMembers)
+            if (state.memberCount > 8) lines.add("+${state.memberCount - 8}")
         } else if (state.memberCount > 0) {
             lines.add("Teilnehmer: ${state.memberCount}")
         }
@@ -140,16 +156,16 @@ object VoiceIslandSpec {
     }
 
     fun formatShortCriticalText(state: CallState): String = when {
-        state.serverDeafened || state.deafened -> "Full-Mute"
-        state.serverMuted || state.muted -> "Stumm"
+        state.showMicStatus && (state.serverDeafened || state.deafened) -> "Ton ×"
+        state.showMicStatus && (state.serverMuted || state.muted) -> "Stumm"
         state.kind == "dm" -> "Anruf"
         state.kind == "group" -> "Gruppe"
         else -> "Voice"
     }
 
-    fun formatCallEventBanner(event: CallEvent?, nowMs: Long, ttlMs: Long = 4500L): String? {
+    fun formatCallEventBanner(event: CallEvent?, nowMs: Long, ttlMs: Long = EVENT_TTL_MS): String? {
         if (event == null || event.name.isBlank()) return null
-        if (event.at <= 0L || nowMs - event.at > ttlMs) return null
+        if (event.at <= 0L || nowMs < event.at || nowMs - event.at >= ttlMs) return null
         return when (event.type) {
             "join" -> "${event.name} ist beigetreten"
             "leave" -> "${event.name} hat den Call verlassen"
@@ -198,10 +214,10 @@ object VoiceIslandSpec {
         return NotificationSpec(
             channelId = state.channelId,
             title = cleanTitle,
-            contentText = eventBanner ?: formatMicStatus(state),
-            expandedText = formatExpandedText(state),
+            contentText = eventBanner ?: formatCallLine(state),
+            expandedText = if (state.showLeave) "" else listOfNotNull(eventBanner, formatExpandedText(state)).joinToString("\n"),
             subText = formatSubText(state),
-            shortCriticalText = eventBanner ?: formatShortCriticalText(state),
+            shortCriticalText = formatShortCriticalText(state),
             speaking = activeSpeaking,
             muted = state.muted,
             fullMuted = state.deafened,
@@ -209,48 +225,15 @@ object VoiceIslandSpec {
             startedAt = effectiveStartedAt,
             lockscreenPublic = state.lockscreenPublic,
             showMute = state.showMute,
-            muteLabel = if (state.selfMuted) "Stumm aus" else "Stumm",
+            muteLabel = if (state.selfMuted) "Mikro an" else "Stumm",
             muteTargetValue = nextMute,
             showDeafen = state.showDeafen,
-            deafenLabel = if (state.selfDeafened) "Full Mute aus" else "Full Mute",
+            deafenLabel = if (state.selfDeafened) "Ton an" else "Full Mute",
             deafenTargetValue = nextDeaf,
             showLeave = state.showLeave,
             useCallStyle = state.showLeave,
-            requestPromotion = true,
+            requestPromotion = canPromote,
             isFallback = !canPromote
         )
-    }
-
-    fun isXiaomiBrand(manufacturer: String, brand: String): Boolean {
-        val m = manufacturer.lowercase(Locale.ROOT)
-        val b = brand.lowercase(Locale.ROOT)
-        return m.contains("xiaomi") || m.contains("redmi") || m.contains("poco") || m.contains("blackshark") ||
-            b.contains("xiaomi") || b.contains("redmi") || b.contains("poco") || b.contains("blackshark")
-    }
-
-    fun isHyperOsVersion(osVersionName: String, miuiVersionName: String): Boolean {
-        if (osVersionName.isNotBlank()) return true
-        val digits = miuiVersionName.removePrefix("V").removePrefix("v").takeWhile { it.isDigit() }.toIntOrNull()
-        return digits != null && digits >= 816
-    }
-
-    private fun jsonEscape(value: String): String = buildString(value.length + 8) {
-        for (ch in value) {
-            when (ch) {
-                '\\' -> append("\\\\")
-                '"' -> append("\\\"")
-                '\n' -> append("\\n")
-                '\r' -> append("\\r")
-                '\t' -> append("\\t")
-                else -> append(ch)
-            }
-        }
-    }
-
-    fun buildHyperOsFocusParamJson(title: String, contentText: String, shortText: String): String {
-        val safeTitle = jsonEscape(title.take(40))
-        val safeBody = jsonEscape(contentText.take(60))
-        val safeShort = jsonEscape(shortText.take(12))
-        return """{"param_v2":{"business":"$HYPEROS_BUSINESS","ticker":"$safeShort","baseInfo":{"type":1,"title":"$safeTitle","content":"$safeBody"},"island":{"text":"$safeShort"}}}"""
     }
 }

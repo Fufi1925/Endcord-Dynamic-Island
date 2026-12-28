@@ -71,6 +71,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import dev.fufi.voiceisland.AudioLevelMonitor
 import dev.fufi.voiceisland.AvatarLoader
 import dev.fufi.voiceisland.CallService
 import dev.fufi.voiceisland.R
@@ -105,13 +108,13 @@ fun OverviewScreen(
     var pendingDeafenTarget by remember { mutableStateOf<Boolean?>(null) }
 
     // Stumm / Full Mute nur bestätigen, wenn Discord/Service den neuen Status zurückmeldet.
-    LaunchedEffect(snapshot.muted, snapshot.activeCallTitle) {
-        if (pendingMuteTarget != null && (snapshot.muted == pendingMuteTarget || snapshot.activeCallTitle.isEmpty())) {
+    LaunchedEffect(snapshot.selfMuted, snapshot.activeCallTitle) {
+        if (pendingMuteTarget != null && (snapshot.selfMuted == pendingMuteTarget || snapshot.activeCallTitle.isEmpty())) {
             pendingMuteTarget = null
         }
     }
-    LaunchedEffect(snapshot.deafened, snapshot.activeCallTitle) {
-        if (pendingDeafenTarget != null && (snapshot.deafened == pendingDeafenTarget || snapshot.activeCallTitle.isEmpty())) {
+    LaunchedEffect(snapshot.selfDeafened, snapshot.activeCallTitle) {
+        if (pendingDeafenTarget != null && (snapshot.selfDeafened == pendingDeafenTarget || snapshot.activeCallTitle.isEmpty())) {
             pendingDeafenTarget = null
         }
     }
@@ -161,7 +164,7 @@ fun OverviewScreen(
                     }
                 }
             )
-        } else if (snapshot.running && !snapshot.connected) {
+        } else if (snapshot.running && !snapshot.connected && !snapshot.isTesting) {
             Spacer(modifier = Modifier.height(ViSpacing.md))
             Text(
                 text = stringResource(R.string.overview_hint_disconnected),
@@ -197,14 +200,14 @@ fun OverviewScreen(
             onToggleMute = {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 if (!snapshot.isTesting && snapshot.activeCallTitle.isNotEmpty()) {
-                    pendingMuteTarget = !snapshot.muted
+                    pendingMuteTarget = !snapshot.selfMuted
                 }
                 onToggleMute()
             },
             onToggleDeafen = {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 if (!snapshot.isTesting && snapshot.activeCallTitle.isNotEmpty()) {
-                    pendingDeafenTarget = !snapshot.deafened
+                    pendingDeafenTarget = !snapshot.selfDeafened
                 }
                 onToggleDeafen()
             },
@@ -274,7 +277,7 @@ fun OverviewScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center
         ) {
-            if (snapshot.running && !snapshot.connected) {
+            if (snapshot.running && !snapshot.connected && !snapshot.isTesting) {
                 TextButton(
                     onClick = onOpenPairing,
                     modifier = Modifier.height(ViSpacing.minTouchTarget)
@@ -301,7 +304,7 @@ fun OverviewScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(ViSpacing.navBottomReserve))
+        Spacer(modifier = Modifier.height(ViSpacing.xl))
     }
 }
 
@@ -450,8 +453,7 @@ fun VoiceWaveform(
     speaking: Boolean,
     muted: Boolean,
     fullMuted: Boolean,
-    waveLevels: List<Float>,
-    usingRealFft: Boolean,
+    remoteSpeech: Boolean,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalVoiceIslandColors.current
@@ -469,8 +471,15 @@ fun VoiceWaveform(
     )
 
     var frameTimeSec by remember { mutableDoubleStateOf(0.0) }
-    LaunchedEffect(isActiveWave, usingRealFft, animationsEnabled) {
-        if (!isActiveWave || usingRealFft || !animationsEnabled) {
+    val context = LocalContext.current
+    val monitor = remember(context) { AudioLevelMonitor(context) }
+    val measure = isActiveWave && remoteSpeech && animationsEnabled
+    LifecycleResumeEffect(measure) {
+        if (measure && CallService.isAudioPitchEnabled(context)) monitor.start()
+        onPauseOrDispose { monitor.stop() }
+    }
+    LaunchedEffect(isActiveWave, animationsEnabled) {
+        if (!isActiveWave || !animationsEnabled) {
             frameTimeSec = 0.0
             return@LaunchedEffect
         }
@@ -482,10 +491,11 @@ fun VoiceWaveform(
         }
     }
 
+    val time = frameTimeSec
     val targetLevels = when {
         !isActiveWave -> listOf(0f, 0f, 0f, 0f, 0f, 0f)
-        usingRealFft && waveLevels.size >= 6 -> waveLevels.take(6)
-        else -> VoiceIslandSpec.synthesizeSpeechBands(timeSec = frameTimeSec, speakerCount = 1, fullMuted = false)
+        measure && monitor.isActive && monitor.hasSignal -> monitor.lastLevels.toList()
+        else -> VoiceIslandSpec.synthesizeSpeechBands(timeSec = time, speakerCount = 1, fullMuted = false)
     }
 
     Canvas(modifier = modifier) {
@@ -527,7 +537,7 @@ fun CallPreview(
 ) {
     val colors = LocalVoiceIslandColors.current
     val hasActiveCall = snapshot.activeCallTitle.isNotEmpty()
-    var expanded by remember { mutableStateOf(true) }
+    var expanded by remember(snapshot.activeChannelId) { mutableStateOf(true) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(hasActiveCall, snapshot.startedAt, snapshot.lastEvent) {
@@ -599,8 +609,7 @@ fun CallPreview(
                     speaking = hasActiveCall && snapshot.speaking,
                     muted = snapshot.muted,
                     fullMuted = snapshot.deafened,
-                    waveLevels = snapshot.waveLevels,
-                    usingRealFft = snapshot.usingRealFft,
+                    remoteSpeech = !snapshot.selfSpeaking && !snapshot.isTesting,
                     modifier = Modifier.size(width = 32.dp, height = 20.dp)
                 )
             }
@@ -663,7 +672,7 @@ fun CallPreview(
                 Spacer(Modifier.height(8.dp))
 
                 val infoParts = mutableListOf<String>()
-                if (snapshot.activeGuildName.isNotBlank()) infoParts.add(snapshot.activeGuildName)
+                if (snapshot.activeGuildName.isNotBlank() && !snapshot.activeCallTitle.endsWith(" · " + snapshot.activeGuildName)) infoParts.add(snapshot.activeGuildName)
                 if (snapshot.memberCount > 0) {
                     infoParts.add(stringResource(R.string.overview_in_call_count, snapshot.memberCount))
                 }
@@ -689,40 +698,40 @@ fun CallPreview(
                     Spacer(Modifier.height(10.dp))
                 }
 
-                // Beschriftete Glas-Buttons: Stumm · Full Mute · Verlassen
+                // Beschriftete Glas-Buttons: Verlassen · Stumm · Full Mute
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(ViSpacing.sm)
                 ) {
                     IslandActionButton(
-                        iconRes = if (snapshot.muted) R.drawable.ic_mic_off else R.drawable.ic_mic,
-                        label = stringResource(if (snapshot.muted) R.string.overview_action_unmute else R.string.overview_action_mute),
-                        contentDesc = stringResource(if (snapshot.muted) R.string.cd_unmute else R.string.cd_mute),
-                        pending = mutePending,
-                        backgroundColor = if (snapshot.muted) colors.previewControlActive else colors.previewControl,
-                        contentColor = if (snapshot.muted) Color(0xFF17191E) else previewPrimary,
-                        modifier = Modifier.weight(1f),
-                        onClick = onToggleMute
-                    )
-                    IslandActionButton(
-                        iconRes = if (snapshot.deafened) R.drawable.ic_headset_off else R.drawable.ic_headset,
-                        label = stringResource(if (snapshot.deafened) R.string.overview_action_full_unmute else R.string.overview_action_full_mute),
-                        contentDesc = stringResource(if (snapshot.deafened) R.string.cd_undeafen else R.string.cd_deafen),
-                        pending = deafenPending,
-                        backgroundColor = if (snapshot.deafened) Color(0xFFFF6B7A) else colors.previewControl,
-                        contentColor = if (snapshot.deafened) Color(0xFF17191E) else previewPrimary,
-                        modifier = Modifier.weight(1f),
-                        onClick = onToggleDeafen
-                    )
-                    IslandActionButton(
                         iconRes = R.drawable.ic_call_end,
                         label = stringResource(R.string.overview_action_leave),
                         contentDesc = stringResource(R.string.cd_leave),
                         pending = false,
-                        backgroundColor = colors.previewLeave,
+                        backgroundColor = Color(0xFFC22E4A),
                         contentColor = previewPrimary,
                         modifier = Modifier.weight(1f),
                         onClick = onLeave
+                    )
+                    IslandActionButton(
+                        iconRes = if (snapshot.selfMuted) R.drawable.ic_mic_off else R.drawable.ic_mic,
+                        label = stringResource(if (snapshot.selfMuted) R.string.overview_action_unmute else R.string.overview_action_mute),
+                        contentDesc = stringResource(if (snapshot.selfMuted) R.string.cd_unmute else R.string.cd_mute),
+                        pending = mutePending,
+                        backgroundColor = if (snapshot.selfMuted) colors.previewControlActive else Color(0xFF245BCC),
+                        contentColor = if (snapshot.selfMuted) Color(0xFF17191E) else previewPrimary,
+                        modifier = Modifier.weight(1f),
+                        onClick = onToggleMute
+                    )
+                    IslandActionButton(
+                        iconRes = if (snapshot.selfDeafened) R.drawable.ic_headset_off else R.drawable.ic_headset,
+                        label = stringResource(if (snapshot.selfDeafened) R.string.overview_action_full_unmute else R.string.overview_action_full_mute),
+                        contentDesc = stringResource(if (snapshot.selfDeafened) R.string.cd_undeafen else R.string.cd_deafen),
+                        pending = deafenPending,
+                        backgroundColor = if (snapshot.selfDeafened) Color(0xFFFF6B7A) else Color(0xFF6543BD),
+                        contentColor = if (snapshot.selfDeafened) Color(0xFF17191E) else previewPrimary,
+                        modifier = Modifier.weight(1f),
+                        onClick = onToggleDeafen
                     )
                 }
             }

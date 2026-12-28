@@ -23,7 +23,7 @@ class VoiceLiveNotificationTest {
         val withFallback = state.copy(allowFallback = true)
         val spec = VoiceIslandSpec.buildNotificationSpec(withFallback, canPromote = false)!!
         assertTrue(spec.isFallback)
-        assertTrue(spec.requestPromotion)
+        assertFalse(spec.requestPromotion)
     }
 
     @Test
@@ -50,7 +50,7 @@ class VoiceLiveNotificationTest {
         )
         val openSpec = VoiceIslandSpec.buildNotificationSpec(open, canPromote = true)!!
         assertEquals("Lounge", openSpec.title)
-        assertEquals("3 im Call", openSpec.contentText)
+        assertEquals("Alex, Mia", openSpec.contentText)
         assertEquals("Team", openSpec.subText)
         assertEquals("Voice", openSpec.shortCriticalText)
         assertEquals("Stumm", openSpec.muteLabel)
@@ -60,13 +60,14 @@ class VoiceLiveNotificationTest {
         assertFalse(openSpec.speaking)
         assertTrue(openSpec.useCallStyle)
         assertFalse(openSpec.isFallback)
-        assertTrue(openSpec.expandedText.contains("Alex (Video)"))
-        assertTrue(openSpec.expandedText.contains("Mia (Stumm)"))
+        val expanded = VoiceIslandSpec.buildNotificationSpec(open.copy(showLeave = false), true)!!
+        assertTrue(expanded.expandedText.contains("Alex (Video)"))
+        assertTrue(expanded.expandedText.contains("Mia (Stumm)"))
 
-        // Beim Sprechen: KEIN "Spricht"-Text mehr — nur speaking=true für die grüne Waveform!
+        // Aktive Sprecher erscheinen kurz in der zweiten Zeile.
         val speaking = open.copy(speaking = true, speakingNames = listOf("Du", "Alex"), video = true)
         val speakSpec = VoiceIslandSpec.buildNotificationSpec(speaking, canPromote = true)!!
-        assertEquals("3 im Call", speakSpec.contentText)
+        assertEquals("● Du, Alex", speakSpec.contentText)
         assertEquals("Voice", speakSpec.shortCriticalText)
         assertEquals("Team · Video", speakSpec.subText)
         assertTrue(speakSpec.speaking)
@@ -77,7 +78,7 @@ class VoiceLiveNotificationTest {
         val mutedSpec = VoiceIslandSpec.buildNotificationSpec(muted, canPromote = true)!!
         assertEquals("Stumm", mutedSpec.contentText)
         assertEquals("Stumm", mutedSpec.shortCriticalText)
-        assertEquals("Stumm aus", mutedSpec.muteLabel)
+        assertEquals("Mikro an", mutedSpec.muteLabel)
         assertFalse(mutedSpec.muteTargetValue)
 
         val serverMuted = open.copy(muted = true, selfMuted = false, serverMuted = true)
@@ -88,8 +89,8 @@ class VoiceLiveNotificationTest {
         val deaf = open.copy(muted = true, deafened = true, selfMuted = true, selfDeafened = true, speaking = true)
         val deafSpec = VoiceIslandSpec.buildNotificationSpec(deaf, canPromote = true)!!
         assertEquals("Full-Mute", deafSpec.contentText)
-        assertEquals("Full-Mute", deafSpec.shortCriticalText)
-        assertEquals("Full Mute aus", deafSpec.deafenLabel)
+        assertEquals("Ton ×", deafSpec.shortCriticalText)
+        assertEquals("Ton an", deafSpec.deafenLabel)
         assertFalse(deafSpec.deafenTargetValue)
         assertFalse(deafSpec.speaking)
 
@@ -131,7 +132,7 @@ class VoiceLiveNotificationTest {
         )
         val joinSpec = VoiceIslandSpec.buildNotificationSpec(withJoin, canPromote = true, nowMs = 11_000L)!!
         assertEquals("Mia ist beigetreten", joinSpec.contentText)
-        assertEquals("Mia ist beigetreten", joinSpec.shortCriticalText)
+        assertEquals("Voice", joinSpec.shortCriticalText)
     }
 
     @Test
@@ -147,31 +148,35 @@ class VoiceLiveNotificationTest {
     }
 
     @Test
-    fun detectsXiaomiAndHyperOsVersions() {
-        assertTrue(VoiceIslandSpec.isXiaomiBrand("Xiaomi", "POCO"))
-        assertTrue(VoiceIslandSpec.isXiaomiBrand("Xiaomi", "Redmi"))
-        assertTrue(VoiceIslandSpec.isXiaomiBrand("BlackShark", "blackshark"))
-        assertFalse(VoiceIslandSpec.isXiaomiBrand("Google", "google"))
-
-        assertTrue(VoiceIslandSpec.isHyperOsVersion("OS4.0", "V816"))
-        assertTrue(VoiceIslandSpec.isHyperOsVersion("OS3.0.12.0", ""))
-        assertTrue(VoiceIslandSpec.isHyperOsVersion("", "V816"))
-        assertFalse(VoiceIslandSpec.isHyperOsVersion("", "V140"))
-        assertFalse(VoiceIslandSpec.isHyperOsVersion("", ""))
+    fun showsParticipantsAndPrioritizesTemporaryActivity() {
+        val people = listOf(VoiceIslandSpec.CallMember("self", "Du", isMe = true)) +
+            (1..7).map { VoiceIslandSpec.CallMember("$it", "Gast $it") }
+        val call = VoiceIslandSpec.CallState(inCall = true, memberCount = 10, members = people)
+        assertEquals("Gast 1, Gast 2, Gast 3 +6", VoiceIslandSpec.formatCallLine(call))
+        val effect = call.copy(members = people + VoiceIslandSpec.CallMember("8", "Kim", soundboard = true))
+        assertEquals("Soundboard · Kim", VoiceIslandSpec.formatCallLine(effect))
+        assertEquals("Full-Mute", VoiceIslandSpec.formatCallLine(effect.copy(deafened = true)))
+        val event = VoiceIslandSpec.CallEvent("join", "Sam", 1000)
+        val state = effect.copy(lastEvent = event, startedAt = 500)
+        val during = VoiceIslandSpec.buildNotificationSpec(state, true, nowMs = 5499)!!
+        val after = VoiceIslandSpec.buildNotificationSpec(state, true, nowMs = 5500)!!
+        assertEquals("Sam ist beigetreten", during.contentText)
+        assertEquals("Soundboard · Kim", after.contentText)
+        assertEquals(during.startedAt, after.startedAt)
     }
 
     @Test
-    fun buildsValidEscapedHyperOsFocusJson() {
-        val json = VoiceIslandSpec.buildHyperOsFocusParamJson(
-            title = "Team \"Alpha\"\\Voice",
-            contentText = "Line1\nLine2",
-            shortText = "Voice"
-        )
-        assertTrue(json.contains("\"param_v2\""))
-        assertTrue(json.contains("\"business\":\"endcord_voice\""))
-        assertTrue(json.contains("Team \\\"Alpha\\\"\\\\Voice"))
-        assertTrue(json.contains("Line1\\nLine2"))
-        assertTrue(json.contains("\"island\":{\"text\":\"Voice\"}"))
-        assertTrue(json.length < 3072)
+    fun respectsHiddenDetailsAndSuppressesSpeakerWhenDeafened() {
+        val call = VoiceIslandSpec.CallState(inCall = true, speaking = true,
+            speakingNames = listOf("Mia"), showSpeakingIndicator = false)
+        val spec = VoiceIslandSpec.buildNotificationSpec(call, true)!!
+        assertFalse(spec.speaking)
+        assertFalse(spec.contentText.contains("Mia"))
+        val hidden = call.copy(muted = true, deafened = true, showMicStatus = false,
+            showSpeakingIndicator = true, speakingNames = emptyList())
+        val privateSpec = VoiceIslandSpec.buildNotificationSpec(hidden, true)!!
+        assertFalse(privateSpec.speaking)
+        assertEquals("Im Anruf", privateSpec.contentText)
+        assertEquals("Voice", privateSpec.shortCriticalText)
     }
 }

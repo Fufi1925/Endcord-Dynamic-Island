@@ -226,7 +226,7 @@ fun PairingScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(ViSpacing.navBottomReserve))
+        Spacer(modifier = Modifier.height(ViSpacing.xl))
     }
 
     if (confirmRegen) {

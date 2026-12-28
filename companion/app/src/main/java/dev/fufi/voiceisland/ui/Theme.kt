@@ -42,9 +42,7 @@ data class VoiceIslandColors(
     val previewSurfaceTop: Color,
     val previewSurfaceBottom: Color,
     val previewBorder: Color,
-    val previewControl: Color,
     val previewControlActive: Color,
-    val previewLeave: Color,
     val voiceGreen: Color,
     val voiceGreenBg: Color,
     val textPrimary: Color,
@@ -55,14 +53,6 @@ data class VoiceIslandColors(
     val error: Color,
     val warning: Color,
     val divider: Color,
-    val navGlassTop: Color,
-    val navGlassBottom: Color,
-    val navOpaque: Color,
-    val navBorderTop: Color,
-    val navBorderBottom: Color,
-    val navActivePill: Color,
-    val navActiveContent: Color,
-    val navInactiveContent: Color
 )
 
 private val DarkTokens = VoiceIslandColors(
@@ -78,9 +68,7 @@ private val DarkTokens = VoiceIslandColors(
     previewSurfaceTop = Color(0xF012151B),
     previewSurfaceBottom = Color(0xFA050608),
     previewBorder = Color(0x38FFFFFF),
-    previewControl = Color(0x33FFFFFF),
     previewControlActive = Color(0xFFE8ECF5),
-    previewLeave = Color(0xFFC23C4B),
     voiceGreen = Color(0xFF34C759),
     voiceGreenBg = Color(0x2B34C759),
     textPrimary = Color(0xFFF3F4F6),
@@ -91,14 +79,6 @@ private val DarkTokens = VoiceIslandColors(
     error = Color(0xFFFF909A),
     warning = Color(0xFFE7C27D),
     divider = Color(0xFF30353F),
-    navGlassTop = Color(0xDB2D3442),
-    navGlassBottom = Color(0xCC1E222B),
-    navOpaque = Color(0xFF1C2026),
-    navBorderTop = Color(0x52FFFFFF),
-    navBorderBottom = Color(0x1CFFFFFF),
-    navActivePill = Color(0x38FFFFFF),
-    navActiveContent = Color(0xFFF3F4F6),
-    navInactiveContent = Color(0xFFAEB5C0)
 )
 
 private val LightTokens = VoiceIslandColors(
@@ -114,9 +94,7 @@ private val LightTokens = VoiceIslandColors(
     previewSurfaceTop = Color(0xF5151820),
     previewSurfaceBottom = Color(0xFA090B0F),
     previewBorder = Color(0x2EFFFFFF),
-    previewControl = Color(0x30FFFFFF),
     previewControlActive = Color(0xFFE8ECF5),
-    previewLeave = Color(0xFFC23C4B),
     voiceGreen = Color(0xFF34C759),
     voiceGreenBg = Color(0x2634C759),
     textPrimary = Color(0xFF17191E),
@@ -127,14 +105,6 @@ private val LightTokens = VoiceIslandColors(
     error = Color(0xFFA62939),
     warning = Color(0xFF8C5B00),
     divider = Color(0xFFDDE1E7),
-    navGlassTop = Color(0xE8FFFFFF),
-    navGlassBottom = Color(0xCEF2F5FA),
-    navOpaque = Color(0xFFFFFFFF),
-    navBorderTop = Color(0xFFFFFFFF),
-    navBorderBottom = Color(0x2617191E),
-    navActivePill = Color(0x2417191E),
-    navActiveContent = Color(0xFF17191E),
-    navInactiveContent = Color(0xFF535B68)
 )
 
 object ViSpacing {
@@ -148,8 +118,6 @@ object ViSpacing {
     val pageHorizontal = 20.dp
     val minRowHeight = 56.dp
     val minTouchTarget = 48.dp
-    val navHeight = 68.dp
-    val navBottomReserve = 104.dp
 }
 
 object ViRadii {
@@ -157,7 +125,6 @@ object ViRadii {
     val card = 22.dp
     val dialog = 26.dp
     val preview = 26.dp
-    val navbar = 32.dp
 }
 
 val VoiceIslandTypography = Typography(

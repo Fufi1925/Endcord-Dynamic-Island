@@ -23,7 +23,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -40,15 +41,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
 import dev.fufi.voiceisland.ui.AppState
 import dev.fufi.voiceisland.ui.AppearanceMode
 import dev.fufi.voiceisland.ui.DiagnosticsScreen
-import dev.fufi.voiceisland.ui.FloatingGlassNav
-import dev.fufi.voiceisland.ui.FloatingGlassRail
+import dev.fufi.voiceisland.ui.AppNavigation
 import dev.fufi.voiceisland.ui.LocalAnimationsEnabled
 import dev.fufi.voiceisland.ui.LocalVoiceIslandColors
 import dev.fufi.voiceisland.ui.MainTab
@@ -87,13 +86,11 @@ class MainActivity : ComponentActivity() {
         val initialToken = CallService.token(this)
         val initialAppearance = AppearanceMode.fromKey(CallService.appearanceMode(this))
         val initialReducedTransparency = CallService.isReducedTransparency(this)
-        val initialExperimentalFocus = CallService.isExperimentalFocusEnabled(this)
         val initialAudioPitch = CallService.isAudioPitchEnabled(this)
 
         setContent {
             var appearanceMode by remember { mutableStateOf(initialAppearance) }
             var reducedTransparency by remember { mutableStateOf(initialReducedTransparency) }
-            var experimentalFocus by remember { mutableStateOf(initialExperimentalFocus) }
             var audioPitchEnabled by remember { mutableStateOf(initialAudioPitch) }
             var pairingCode by remember { mutableStateOf(initialToken) }
             var snapshot by remember { mutableStateOf(CallService.currentSnapshot) }
@@ -118,14 +115,14 @@ class MainActivity : ComponentActivity() {
                 selectedTab = MainTab.OVERVIEW
             }
 
-            val notificationsEnabled = remember(tick, snapshot) {
+            val notificationsEnabled = remember(tick, snapshot.running) {
                 if (Build.VERSION.SDK_INT >= 33) {
                     checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
                 } else {
                     notifier.notificationsEnabled()
                 }
             }
-            val canPromote = remember(tick, snapshot) {
+            val canPromote = remember(tick, snapshot.running) {
                 notifier.canPostPromoted()
             }
             val hyperOsInfo = remember {
@@ -141,7 +138,6 @@ class MainActivity : ComponentActivity() {
                     pairingCode = pairingCode,
                     appearanceMode = appearanceMode,
                     reducedTransparency = reducedTransparency,
-                    experimentalFocus = experimentalFocus,
                     audioPitchEnabled = audioPitchEnabled,
                     notificationsEnabled = notificationsEnabled,
                     canPromote = canPromote,
@@ -163,10 +159,10 @@ class MainActivity : ComponentActivity() {
                     onTriggerTestEvent = { sendServiceAction(CallService.ACTION_TEST_EVENT) },
                     onStopTestCall = { sendServiceAction(CallService.ACTION_TEST_STOP) },
                     onToggleMute = {
-                        sendControlAction(CallService.ACTION_MUTE, !snapshot.muted, snapshot.activeChannelId)
+                        sendControlAction(CallService.ACTION_MUTE, !snapshot.selfMuted, snapshot.activeChannelId)
                     },
                     onToggleDeafen = {
-                        sendControlAction(CallService.ACTION_DEAFEN, !snapshot.deafened, snapshot.activeChannelId)
+                        sendControlAction(CallService.ACTION_DEAFEN, !snapshot.selfDeafened, snapshot.activeChannelId)
                     },
                     onLeaveCall = {
                         sendControlAction(CallService.ACTION_LEAVE, true, snapshot.activeChannelId)
@@ -189,29 +185,16 @@ class MainActivity : ComponentActivity() {
                         reducedTransparency = enabled
                         CallService.setReducedTransparency(this, enabled)
                     },
-                    onToggleExperimentalFocus = { enabled ->
-                        experimentalFocus = enabled
-                        CallService.setExperimentalFocusEnabled(this, enabled)
-                        if (CallService.currentSnapshot.running) {
-                            sendServiceAction(CallService.ACTION_REFRESH)
-                        }
-                    },
                     onToggleAudioPitch = { enabled ->
                         if (enabled && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                             onAudioPermissionResult = { granted ->
                                 audioPitchEnabled = granted
                                 CallService.setAudioPitchEnabled(this, granted)
-                                if (CallService.currentSnapshot.running) {
-                                    sendServiceAction(CallService.ACTION_REFRESH)
-                                }
                             }
                             requestRecordAudio.launch(Manifest.permission.RECORD_AUDIO)
                         } else {
                             audioPitchEnabled = enabled
                             CallService.setAudioPitchEnabled(this, enabled)
-                            if (CallService.currentSnapshot.running) {
-                                sendServiceAction(CallService.ACTION_REFRESH)
-                            }
                         }
                     },
                     onOpenNotificationSettings = { openNotificationSettings() },
@@ -225,6 +208,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshTick.intValue++
+        if (CallService.currentSnapshot.running) sendServiceAction(CallService.ACTION_REFRESH)
     }
 
     private fun startCallService() {
@@ -309,7 +293,6 @@ private fun VoiceIslandRoot(
     pairingCode: String,
     appearanceMode: AppearanceMode,
     reducedTransparency: Boolean,
-    experimentalFocus: Boolean,
     audioPitchEnabled: Boolean,
     notificationsEnabled: Boolean,
     canPromote: Boolean,
@@ -333,7 +316,6 @@ private fun VoiceIslandRoot(
     onRegenerateCode: () -> Unit,
     onChangeAppearance: (AppearanceMode) -> Unit,
     onToggleReducedTransparency: (Boolean) -> Unit,
-    onToggleExperimentalFocus: (Boolean) -> Unit,
     onToggleAudioPitch: (Boolean) -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onOpenLiveUpdateSettings: () -> Unit,
@@ -351,7 +333,6 @@ private fun VoiceIslandRoot(
     }
     val topInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout)
 
-    val reducedTransparency = dev.fufi.voiceisland.ui.LocalReducedTransparency.current
     val backgroundModifier = if (reducedTransparency) {
         Modifier.background(colors.background)
     } else {
@@ -415,6 +396,7 @@ private fun VoiceIslandRoot(
                     sub == SettingsSubScreen.DIAGNOSTICS -> DiagnosticsScreen(
                         snapshot = snapshot,
                         hyperOsInfo = hyperOsInfo,
+                        audioPitchEnabled = audioPitchEnabled,
                         canPromote = canPromote,
                         onBack = onBackFromDiagnostics
                     )
@@ -422,13 +404,11 @@ private fun VoiceIslandRoot(
                         snapshot = snapshot,
                         appearanceMode = appearanceMode,
                         reducedTransparency = reducedTransparency,
-                        experimentalFocusEnabled = experimentalFocus,
                         audioPitchEnabled = audioPitchEnabled,
                         notificationsEnabled = notificationsEnabled,
                         canPromote = canPromote,
                         onChangeAppearance = onChangeAppearance,
                         onToggleReducedTransparency = onToggleReducedTransparency,
-                        onToggleExperimentalFocus = onToggleExperimentalFocus,
                         onToggleAudioPitch = onToggleAudioPitch,
                         onOpenLiveUpdateSettings = onOpenLiveUpdateSettings,
                         onOpenNotificationSettings = onOpenNotificationSettings,
@@ -442,20 +422,13 @@ private fun VoiceIslandRoot(
 
         if (useRail) {
             Row(modifier = Modifier.fillMaxSize()) {
-                FloatingGlassRail(
-                    selectedTab = selectedTab,
-                    onSelect = onSelectTab
-                )
-                content(Modifier.weight(1f).fillMaxSize())
+                AppNavigation(selectedTab, onSelectTab, rail = true)
+                content(Modifier.weight(1f).fillMaxSize().navigationBarsPadding())
             }
         } else {
-            Box(modifier = Modifier.fillMaxSize()) {
-                content(Modifier.fillMaxSize())
-                FloatingGlassNav(
-                    selectedTab = selectedTab,
-                    onSelect = onSelectTab,
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                )
+            Column(modifier = Modifier.fillMaxSize()) {
+                content(Modifier.weight(1f).fillMaxSize())
+                AppNavigation(selectedTab, onSelectTab, rail = false)
             }
         }
     }

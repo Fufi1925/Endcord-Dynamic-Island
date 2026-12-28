@@ -1,0 +1,1 @@
+Für die Anrufanzeige ausschließlich die eingebaute Android-/HyperOS-Systemoberfläche über native Benachrichtigungen und Live Updates nutzen. Niemals eine eigene Island oder ein Overlay erzeugen, auch nicht optional oder als Fallback. Zusätzliche Anrufdetails gehören in die reguläre App-Ansicht.

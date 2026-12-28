@@ -24,7 +24,7 @@ Apple ist Inspiration, keine Android-API. Keine iOS-Oberfläche 1:1 kopieren. Di
 - Keine Karten um jede einzelne Information. Gruppierte Listen und freie Flächen bevorzugen.
 - Keine redundanten Überschriften, Marketingtexte, erfundenen Statistiken, Status-Badges ohne Bedeutung oder Begrüßungen bei jedem Start.
 - Eine Hauptaktion pro Ansicht; sekundäre Aktionen als dezente Textbuttons oder Listenzeilen.
-- Keine Glasfläche innerhalb einer anderen Glasfläche. Glas primär für Navbar, Toolbar und kurzlebige Menüs; Inhaltsflächen ruhig und überwiegend opak.
+- Keine Glasfläche innerhalb einer anderen Glasfläche. Glas primär für Toolbar und kurzlebige Menüs; Inhaltsflächen ruhig und überwiegend opak.
 - Keine Platzhalter, funktionslosen Schalter oder vorgetäuschten Verbindungen in Produktionsansichten.
 - Keine Web-Dashboard-Optik, kein WebView für die Hauptoberfläche.
 - Keine dekorativen Animationen, die sich dauerhaft wiederholen.
@@ -44,11 +44,11 @@ Alle Werte zentral im Theme definieren, keine verstreuten Hardcodes. Farben sind
 | Error | #FF909A | #A62939 |
 | Divider | #30353F | #DDE1E7 |
 
-Abstände: 4, 8, 12, 16, 20, 24, 32 dp. Seitenrand 20 dp. Listenzeilen mindestens 56 dp. Kartenradius 20 dp, Dialog 24 dp, Navbar 32 dp, Buttons 16 dp. Keine übermäßig runden Inhaltskarten. Typografie: native Android-Schrift, Titel 28 sp semibold, Abschnitt 18 sp medium, Text 16 sp, sekundär 14 sp, Metadaten 12 sp. Zeit mit tabellarischen Ziffern. Einheitliche Outline-Icons 24 dp; ausgewählter Zustand darf gefüllt sein.
+Abstände: 4, 8, 12, 16, 20, 24, 32 dp. Seitenrand 20 dp. Listenzeilen mindestens 56 dp. Kartenradius 20 dp, Dialog 24 dp, Buttons 16 dp. Keine übermäßig runden Inhaltskarten. Typografie: native Android-Schrift, Titel 28 sp semibold, Abschnitt 18 sp medium, Text 16 sp, sekundär 14 sp, Metadaten 12 sp. Zeit mit tabellarischen Ziffern. Einheitliche Outline-Icons 24 dp; ausgewählter Zustand darf gefüllt sein.
 
 ## 4. Glas und Navigation
 
-Drei feste Ziele: Übersicht, Kopplung, Einstellungen. Floating Bottom Navbar mit Icon und deutschem Label, 12–16 dp seitlichem Abstand, 64–72 dp Höhe plus System-Inset. Aktiver Tab durch ruhige bewegliche Auswahlfläche; keine übergroßen Badges. Scrollinhalt darf hinter der Navbar sichtbar sein, aber niemals unzugänglich werden. Android-Zurück und Gestennavigation respektieren. Bei breiten Fenstern NavigationRail erwägen.
+Drei feste Ziele (Übersicht, Kopplung, Optionen) mit der Standardkomponente NavigationBar aus Material 3. Ab 600 dp NavigationRail. Die Navigation hat einen eigenen Platz im Layout und verdeckt keine Inhalte.
 
 Glas: getönte Oberfläche, ungefähr 80–92 % Deckkraft als Ausgangspunkt, feine 1-dp Lichtkante, dezenter Schatten, optional lokaler Hintergrundblur. Blur nur implementieren, wenn die tatsächliche Hintergrundebene korrekt erfasst werden kann; RenderEffect allein ist kein Backdrop-Blur. Kein permanentes Screenshot-Capturing. Bei schlechter Performance, hohem Kontrast oder deaktivierter Transparenz opake Variante nutzen. Keine Behauptung, Apples proprietäres Liquid Glass nativ auf Android zu verwenden.
 
@@ -58,7 +58,7 @@ Glas: getönte Oberfläche, ungefähr 80–92 % Deckkraft als Ausgangspunkt, fei
 - Titel Voice Island; kompakter Verbindungsstatus mit Text und kleinem Punkt.
 - Status aus CallService.ServiceSnapshot: Dienst, Plugin-Verbindung, Live-Update-Berechtigung. Keine grünen Zustände ohne Bestätigung.
 - Aktiver Call: Kanalname, Dauer, Mikrofon-/Deafen-Status. Bei keinem Call: ruhiger Leerzustand.
-- Island-Vorschau ausdrücklich als Vorschau kennzeichnen. Testanruf starten/beenden als kontextabhängige Hauptaktion.
+- Anrufdetails in der App klar von der nativen Systemanzeige unterscheiden. Testanruf starten/beenden als kontextabhängige Hauptaktion.
 - Bei fehlender Berechtigung gezielter Hinweis mit passender Aktion, nicht alle Einstellungen gleichzeitig anzeigen.
 
 ### Kopplung
@@ -71,7 +71,7 @@ Glas: getönte Oberfläche, ungefähr 80–92 % Deckkraft als Ausgangspunkt, fei
 ### Einstellungen
 - Gruppierte native Listen: Darstellung (System/Hell/Dunkel, reduzierte Transparenz), Live Updates, Sperrbildschirm, Hintergrunddienst, Diagnose.
 - Berechtigungen über vorhandene Android-Einstellungen öffnen.
-- Experimentelle Xiaomi-Focus-Extras standardmäßig aus, klar beschriftet.
+- Ausschließlich den von Android bereitgestellten Anrufstil und Live Updates verwenden. Keine selbst gezeichnete Island, auch nicht als Option oder Fallback.
 - Dienst beenden als sekundäre Aktion mit klarer Konsequenz.
 - Diagnose separat: SDK, HyperOS-Version, Notification-Promotion, letzter Fehler. Technische Rohwerte nicht auf der Startseite.
 
@@ -112,7 +112,7 @@ Mindestens 48×48 dp Touchfläche, Textkontrast als Ziel 4,5:1 (großer Text 3:1
 
 ## 9. Implementierung
 
-Aktuelle MainActivity.kt verwendet LinearLayout, TextView und Button. Bevorzugt schrittweise auf Jetpack Compose + Material 3 migrieren; kompatible Gradle/Kotlin-Versionen prüfen. Bestehende CallService-Logik unverändert anbinden, Listener lifecycle-aware registrieren und entfernen. UI-State aus echten Snapshots ableiten. Composables: VoiceIslandTheme, FloatingGlassNav, ConnectionStatus, CallPreview, PairingScreen, SettingsScreen, DiagnosticsScreen. Keine Netzwerk- oder Service-Logik in rein visuellen Komponenten. Keine neuen Berechtigungen nur für Optik.
+Jetpack Compose und Material 3 verwenden. AppNavigation, ConnectionStatus, Anrufdetails, PairingScreen, SettingsScreen und DiagnosticsScreen beziehen ihren Zustand aus der App und dem Dienst.
 
 Native HyperOS-Island bleibt systemgesteuert. App-Vorschau ist kein Ersatz und kein Overlay. Android entscheidet über sichtbare Notification Actions. Bestehenden Fallback und Sperrbildschirm-Authentifizierung erhalten.
 
@@ -134,7 +134,7 @@ Erst nach Prüfung als fertig bezeichnen. Nicht durch zusätzliche Effekte, Abh�
 
 ## 11. Verbindliche Nutzerreferenzen (25.12.2026)
 
-Vier vom Nutzer bereitgestellte Bilder konkretisieren die Designrichtung. Bild 1: schwebende dunkle Glas-Navbar mit sichtbarem unscharfem Scrollinhalt, heller Auswahlkapsel und optional separater runder Aktion. Bild 2: native Settings-Sheet-Optik mit klarer Typografie, Griff, Schaltern und ruhigen Akzentfarben. Bild 3: optische Glaskante, abgerundete Navigation und gleitender aktiver Tab; kein dekorativer grüner Glow erforderlich. Bild 4: runde transluzente Anrufsteuerungen, eindeutige Icons und rote Auflegen-Aktion. Nur vorhandene Funktionen übernehmen; keine erfundenen FaceTime-, Hold- oder Keypad-Funktionen. Diese Referenzen haben Vorrang vor dem älteren schematischen SVG hinsichtlich der Materialwirkung. Keine fremden Logos oder UI-Assets übernehmen.
+Vier vom Nutzer bereitgestellte Bilder konkretisieren die Designrichtung. Für die Navigation gilt Abschnitt 4. Bild 2: native Settings-Sheet-Optik mit klarer Typografie, Griff, Schaltern und ruhigen Akzentfarben. Bild 3: dezente Glaskante. Bild 4: runde transluzente Anrufsteuerungen, eindeutige Icons und rote Auflegen-Aktion. Nur vorhandene Funktionen übernehmen; keine erfundenen FaceTime-, Hold- oder Keypad-Funktionen. Diese Referenzen haben Vorrang vor dem älteren schematischen SVG hinsichtlich der Materialwirkung. Keine fremden Logos oder UI-Assets übernehmen.
 
 ## 12. Offizielle Apple-Referenzen und rechtliche Hinweise
 

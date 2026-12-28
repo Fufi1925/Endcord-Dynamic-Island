@@ -38,8 +38,6 @@ class CallService : Service() {
         val memberCount: Int = 0,
         val members: List<VoiceIslandSpec.CallMember> = emptyList(),
         val lastEvent: VoiceIslandSpec.CallEvent? = null,
-        val waveLevels: List<Float> = listOf(0f, 0f, 0f, 0f, 0f, 0f),
-        val usingRealFft: Boolean = false,
         val video: Boolean = false,
         val screenShare: Boolean = false,
         val isTesting: Boolean = false,
@@ -49,121 +47,39 @@ class CallService : Service() {
         val lastError: String = ""
     )
 
-    private val island by lazy { FloatingIsland(this, ::handleControl) }
-    private var floating = false
-    private val screenReceiver = object : android.content.BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_SCREEN_OFF) {
-                island.hide()
-                floating = false
-            } else activeRenderState?.let { render(it) }
-        }
-    }
-
     private lateinit var notifier: VoiceLiveNotification
-    private lateinit var audioMonitor: AudioLevelMonitor
     private val manager get() = getSystemService(NotificationManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private var server: LocalServer? = null
     private var dismissedChannelId: String? = null
     private var testState: VoiceIslandSpec.CallState? = null
     private var lastCallState: VoiceIslandSpec.CallState? = null
-    private var waveLoopRunning = false
-    private var lastNotifWavePushMs = 0L
-    private var lastScheduledEventAt = 0L
-    private var waveStartMs = System.currentTimeMillis()
     private var activeRenderState: VoiceIslandSpec.CallState? = null
+    private var lastPosted: VoiceIslandSpec.NotificationSpec? = null
     private val clearEventRunnable = Runnable {
         val state = activeRenderState ?: return@Runnable
-        if (!state.inCall) return@Runnable
-        val cleared = state.copy(lastEvent = null)
-        activeRenderState = cleared
-        if (testState != null) testState = cleared
-        else lastCallState = cleared
-        updateSnapshot { it.copy(lastEvent = null) }
-        postCallNotification(cleared, currentSnapshot.waveLevels, forceSpeaking = cleared.speaking, inspectDelayed = false)
+        render(state.copy(lastEvent = null))
     }
 
-    private val waveTickRunnable = object : Runnable {
-        override fun run() {
-            val state = activeRenderState
-            if (state == null || !state.inCall || state.deafened) {
-                stopWaveLoop()
-                return
-            }
-            val fftActive = audioMonitor.isActive && audioMonitor.hasSignal
-            val isSpeakingNow = state.speaking
-            if (!isSpeakingNow && !audioMonitor.isActive) {
-                stopWaveLoop()
-                return
-            }
-            val levels = if (fftActive && !state.selfSpeaking) {
-                audioMonitor.lastLevels.toList()
-            } else if (state.speaking) {
-                val elapsed = (System.currentTimeMillis() - waveStartMs) / 1000.0
-                VoiceIslandSpec.synthesizeSpeechBands(
-                    timeSec = elapsed,
-                    speakerCount = state.speakingNames.size.coerceAtLeast(1),
-                    fullMuted = state.deafened
-                )
-            } else {
-                listOf(0f, 0f, 0f, 0f, 0f, 0f)
-            }
-
-            updateSnapshot {
-                it.copy(
-                    waveLevels = levels,
-                    speaking = isSpeakingNow,
-                    usingRealFft = audioMonitor.isActive && audioMonitor.hasSignal && !state.selfSpeaking
-                )
-            }
-
-            val now = System.currentTimeMillis()
-            // Systembenachrichtigung nur während des Sprechens aktualisieren,
-            // bei Stille sofort 0 Updates/s.
-            if (!floating && now - lastNotifWavePushMs >= 300L) {
-                lastNotifWavePushMs = now
-                postCallNotification(state, levels, forceSpeaking = isSpeakingNow, inspectDelayed = false)
-            }
-
-            main.postDelayed(this, if (isSpeakingNow) 33L else 180L)
+    private val inspectPosted = Runnable {
+        val active = runCatching {
+            manager.activeNotifications.firstOrNull { it.id == VoiceLiveNotification.CALL_ID }?.notification
+        }.getOrNull() ?: return@Runnable
+        val diag = notifier.inspectPromotion(active)
+        updateSnapshot {
+            it.copy(
+                hasPromotableCharacteristics = diag.hasPromotableCharacteristics,
+                isFlagPromotedOngoing = diag.isFlagPromotedOngoing,
+                isFallback = lastPosted?.isFallback == true || diag.isFlagPromotedOngoing == false
+            )
         }
-    }
-
-    private fun startWaveLoopIfNeeded(state: VoiceIslandSpec.CallState) {
-        if (state.showSpeakingIndicator && state.speaking && !state.selfSpeaking && !state.deafened && testState == null && isAudioPitchEnabled(this) && audioMonitor.hasPermission()) {
-            audioMonitor.start()
-        } else {
-            audioMonitor.stop()
-        }
-        val shouldRun = state.inCall && !state.deafened && state.showSpeakingIndicator && state.speaking
-        if (!shouldRun) {
-            stopWaveLoop()
-            return
-        }
-        if (!waveLoopRunning) {
-            waveLoopRunning = true
-            waveStartMs = System.currentTimeMillis()
-            main.removeCallbacks(waveTickRunnable)
-            main.post(waveTickRunnable)
-        }
-    }
-
-    private fun stopWaveLoop() {
-        waveLoopRunning = false
-        main.removeCallbacks(waveTickRunnable)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
-        registerReceiver(screenReceiver, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
-            addAction(Intent.ACTION_USER_PRESENT)
-            addAction(Intent.ACTION_SCREEN_ON)
-        })
         notifier = VoiceLiveNotification(this)
-        audioMonitor = AudioLevelMonitor(this)
         notifier.ensureChannels()
         showIdle()
         updateSnapshot { it.copy(running = true, lastError = "", connectionDetail = "Starte lokalen Server…") }
@@ -213,14 +129,12 @@ class CallService : Service() {
             ACTION_LEAVE -> handleControl("leave", true, intent.getStringExtra("channelId").orEmpty())
             ACTION_DISMISSED -> {
                 val ch = intent.getStringExtra("channelId").orEmpty()
-                if (ch.isNotEmpty()) dismissedChannelId = ch
-                if (activeRenderState?.channelId == ch) {
-                    island.hide()
-                    floating = false
-                }
-                if (testState != null) {
-                    testState = null
-                    showIdle()
+                if (ch.isNotEmpty() && ch == activeRenderState?.channelId) {
+                    if (testState != null) stopTestCall()
+                    else {
+                        dismissedChannelId = ch
+                        showIdle()
+                    }
                 }
             }
             ACTION_TEST -> startTestCall()
@@ -228,7 +142,8 @@ class CallService : Service() {
             ACTION_TEST_EVENT -> triggerTestEvent()
             ACTION_TEST_STOP -> stopTestCall()
             ACTION_RELOAD_TOKEN -> {
-                dismissedChannelId = null
+                lastCallState = null
+                if (testState == null) render(null)
                 startServer()
             }
             ACTION_REFRESH -> {
@@ -249,6 +164,7 @@ class CallService : Service() {
     }
 
     private fun handleControl(action: String, value: Boolean, channelId: String) {
+        if (channelId.isEmpty() || channelId != activeRenderState?.channelId) return
         val testing = testState
         if (testing != null) {
             when (action) {
@@ -361,12 +277,8 @@ class CallService : Service() {
     }
 
     override fun onDestroy() {
-        unregisterReceiver(screenReceiver)
-        island.hide()
         activeRenderState = null
-        stopWaveLoop()
         main.removeCallbacks(clearEventRunnable)
-        audioMonitor.stop()
         server?.stop()
         server = null
         main.removeCallbacksAndMessages(null)
@@ -391,10 +303,9 @@ class CallService : Service() {
     }
 
     private fun showIdle() {
-        island.hide()
-        floating = false
-        stopWaveLoop()
-        audioMonitor.stop()
+        main.removeCallbacks(clearEventRunnable)
+        main.removeCallbacks(inspectPosted)
+        lastPosted = null
         activeRenderState = null
         val openSettings = PendingIntent.getActivity(
             this,
@@ -423,8 +334,6 @@ class CallService : Service() {
                 memberCount = 0,
                 members = emptyList(),
                 lastEvent = null,
-                waveLevels = listOf(0f, 0f, 0f, 0f, 0f, 0f),
-                usingRealFft = false,
                 video = false,
                 screenShare = false,
                 isTesting = testState != null,
@@ -438,6 +347,7 @@ class CallService : Service() {
     private fun servicePendingIntent(action: String, reqCode: Int, value: Boolean, channelId: String): PendingIntent {
         val intent = Intent(this, CallService::class.java)
             .setAction(action)
+            .setIdentifier("$channelId:$value")
             .putExtra("value", value)
             .putExtra("channelId", channelId)
         return PendingIntent.getService(
@@ -448,150 +358,85 @@ class CallService : Service() {
         )
     }
 
-    private val avatarRefresh = Runnable {
-        val state = activeRenderState ?: return@Runnable
-        postCallNotification(state, currentSnapshot.waveLevels, state.speaking, false)
-    }
-
     private fun render(state: VoiceIslandSpec.CallState?) {
-        if (state == null || !state.inCall) {
+        main.removeCallbacks(clearEventRunnable)
+        if (state == null || !state.inCall || state.channelId != dismissedChannelId) {
             dismissedChannelId = null
-            showIdle()
-            return
         }
-        if (dismissedChannelId != null && dismissedChannelId != state.channelId) {
-            dismissedChannelId = null
+        val now = System.currentTimeMillis()
+        val spec = VoiceIslandSpec.buildNotificationSpec(
+            state = state,
+            canPromote = notifier.canPostPromoted(),
+            dismissedChannelId = dismissedChannelId,
+            nowMs = now
+        )
+        if (state == null || spec == null) {
+            if (activeRenderState != null) showIdle()
+            return
         }
 
         activeRenderState = state
-        state.members.take(8).map { it.avatarUrl }.distinct().forEach { url ->
-            if (url.isNotBlank() && AvatarLoader.cached(url) == null) {
-                AvatarLoader.load(url) { bitmap ->
-                    if (bitmap != null && activeRenderState?.channelId == state.channelId) {
-                        main.removeCallbacks(avatarRefresh)
-                        main.postDelayed(avatarRefresh, 80L)
-                    }
-                }
-            }
-        }
-        val evt = state.lastEvent
-        if (evt != null && evt.at > 0L && evt.at != lastScheduledEventAt) {
-            lastScheduledEventAt = evt.at
-            main.removeCallbacks(clearEventRunnable)
-            val remaining = (4600L - (System.currentTimeMillis() - evt.at)).coerceAtLeast(100L)
-            main.postDelayed(clearEventRunnable, remaining)
-        }
-        val initialLevels = if (state.speaking && !state.deafened) {
-            VoiceIslandSpec.synthesizeSpeechBands(
-                timeSec = (System.currentTimeMillis() - waveStartMs) / 1000.0,
-                speakerCount = state.speakingNames.size.coerceAtLeast(1),
-                fullMuted = state.deafened
-            )
-        } else {
-            listOf(0f, 0f, 0f, 0f, 0f, 0f)
+        val event = state.lastEvent
+        if (event != null && VoiceIslandSpec.formatCallEventBanner(event, now) != null) {
+            main.postDelayed(clearEventRunnable, VoiceIslandSpec.EVENT_TTL_MS - (now - event.at))
         }
 
-        val posted = postCallNotification(state, initialLevels, forceSpeaking = state.speaking, inspectDelayed = true)
-        if (!posted) {
-            showIdle()
-            return
+        // Repost only when visible system content changes. SystemUI owns the timer and icon.
+        val changed = spec != lastPosted
+        if (changed) {
+            postCallNotification(spec)
+            lastPosted = spec
+            main.removeCallbacks(inspectPosted)
+            main.postDelayed(inspectPosted, 350L)
         }
-        lastNotifWavePushMs = System.currentTimeMillis()
-        startWaveLoopIfNeeded(state)
+        updateSnapshot {
+            it.copy(
+                activeCallTitle = spec.title,
+                activeGuildName = state.guildName,
+                activeChannelId = spec.channelId,
+                activeKind = state.kind,
+                startedAt = spec.startedAt,
+                muted = state.muted,
+                deafened = state.deafened,
+                selfMuted = state.selfMuted,
+                selfDeafened = state.selfDeafened,
+                serverMuted = state.serverMuted,
+                serverDeafened = state.serverDeafened,
+                speaking = spec.speaking,
+                selfSpeaking = state.selfSpeaking,
+                speakingNames = state.speakingNames,
+                memberCount = state.memberCount,
+                members = state.members,
+                lastEvent = event?.takeIf { VoiceIslandSpec.formatCallEventBanner(it, now) != null },
+                video = state.video,
+                screenShare = state.screenShare,
+                isTesting = testState != null,
+                isFallback = if (changed) spec.isFallback else it.isFallback,
+                hasPromotableCharacteristics = if (changed) null else it.hasPromotableCharacteristics,
+                isFlagPromotedOngoing = if (changed) null else it.isFlagPromotedOngoing
+            )
+        }
     }
 
-    private fun postCallNotification(
-        state: VoiceIslandSpec.CallState,
-        waveLevels: List<Float>,
-        forceSpeaking: Boolean,
-        inspectDelayed: Boolean
-    ): Boolean {
-        val canPromote = notifier.canPostPromoted()
-        val effectiveState = state.copy(speaking = forceSpeaking)
-        val allowOverlay = state.channelId != dismissedChannelId &&
-            getSystemService(android.os.PowerManager::class.java).isInteractive &&
-            getSharedPreferences("floating", 0).getBoolean("enabled", false) &&
-            android.provider.Settings.canDrawOverlays(this)
-        val spec = VoiceIslandSpec.buildNotificationSpec(
-            state = effectiveState,
-            canPromote = canPromote || allowOverlay,
-            dismissedChannelId = dismissedChannelId
-        ) ?: return false
-
-        floating = allowOverlay && island.show(spec, state)
-        if (!floating) {
-            island.hide()
-            if (!canPromote && !state.allowFallback) return false
-        }
+    private fun postCallNotification(spec: VoiceIslandSpec.NotificationSpec) {
         val mutePi = if (spec.showMute) servicePendingIntent(ACTION_MUTE, 1, spec.muteTargetValue, spec.channelId) else null
         val deafenPi = if (spec.showDeafen) servicePendingIntent(ACTION_DEAFEN, 2, spec.deafenTargetValue, spec.channelId) else null
         val leavePi = if (spec.showLeave) servicePendingIntent(ACTION_LEAVE, 3, true, spec.channelId) else null
         val deletePi = servicePendingIntent(ACTION_DISMISSED, 4, true, spec.channelId)
 
         val notification = notifier.buildCallNotification(
-            spec = spec.copy(requestPromotion = !floating && canPromote),
+            spec = spec,
             openAppIntent = PendingIntent.getActivity(
                 this, 10, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             ),
-            members = state.members,
-            memberCount = state.memberCount,
             deleteIntent = deletePi,
             muteIntent = mutePi,
             deafenIntent = deafenPi,
             leaveIntent = leavePi,
-            experimentalHyperOsFocus = !floating && isExperimentalFocusEnabled(this),
-            waveLevels = waveLevels
         )
-
         startForegroundCompat(VoiceLiveNotification.CALL_ID, notification)
         notifier.cancel(VoiceLiveNotification.IDLE_ID)
-
-        if (inspectDelayed) {
-            val postedDiag = notifier.inspectPromotion(notification)
-            updateSnapshot {
-                it.copy(
-                    activeCallTitle = spec.title,
-                    activeGuildName = state.guildName,
-                    activeChannelId = spec.channelId,
-                    activeKind = state.kind,
-                    startedAt = spec.startedAt,
-                    muted = state.muted,
-                    deafened = state.deafened,
-                    selfMuted = state.selfMuted,
-                    selfDeafened = state.selfDeafened,
-                    serverMuted = state.serverMuted,
-                    serverDeafened = state.serverDeafened,
-                    speaking = spec.speaking,
-                    selfSpeaking = state.selfSpeaking,
-                    speakingNames = state.speakingNames,
-                    memberCount = state.memberCount,
-                    members = state.members,
-                    lastEvent = state.lastEvent,
-                    waveLevels = waveLevels,
-                    usingRealFft = audioMonitor.isActive && audioMonitor.hasSignal && !state.selfSpeaking,
-                    video = state.video,
-                    screenShare = state.screenShare,
-                    isTesting = testState != null,
-                    isFallback = spec.isFallback,
-                    hasPromotableCharacteristics = postedDiag.hasPromotableCharacteristics,
-                    isFlagPromotedOngoing = postedDiag.isFlagPromotedOngoing
-                )
-            }
-            main.postDelayed({
-                val active = runCatching {
-                    manager.activeNotifications.firstOrNull { it.id == VoiceLiveNotification.CALL_ID }?.notification
-                }.getOrNull() ?: return@postDelayed
-                val diag = notifier.inspectPromotion(active)
-                updateSnapshot {
-                    it.copy(
-                        hasPromotableCharacteristics = diag.hasPromotableCharacteristics ?: it.hasPromotableCharacteristics,
-                        isFlagPromotedOngoing = diag.isFlagPromotedOngoing
-                    )
-                }
-            }, 350L)
-        }
-        return true
     }
 
     private fun parseState(message: JSONObject?): VoiceIslandSpec.CallState? {
@@ -685,7 +530,6 @@ class CallService : Service() {
 
         private const val PREFS = "pairing"
         private const val KEY_TOKEN = "token"
-        private const val KEY_EXPERIMENTAL_FOCUS = "experimental_hyperos_focus"
         private const val KEY_APPEARANCE_MODE = "appearance_mode"
         private const val KEY_REDUCED_TRANSPARENCY = "reduced_transparency"
         private const val KEY_AUDIO_PITCH_FFT = "audio_pitch_fft"
@@ -722,13 +566,6 @@ class CallService : Service() {
                 .joinToString("") { "%02x".format(it) }
             context.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_TOKEN, next).apply()
             return next
-        }
-
-        fun isExperimentalFocusEnabled(context: Context): Boolean =
-            context.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_EXPERIMENTAL_FOCUS, false)
-
-        fun setExperimentalFocusEnabled(context: Context, enabled: Boolean) {
-            context.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_EXPERIMENTAL_FOCUS, enabled).apply()
         }
 
         fun appearanceMode(context: Context): String =

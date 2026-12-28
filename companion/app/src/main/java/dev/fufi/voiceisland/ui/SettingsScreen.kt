@@ -53,13 +53,11 @@ fun SettingsScreen(
     snapshot: CallService.ServiceSnapshot,
     appearanceMode: AppearanceMode,
     reducedTransparency: Boolean,
-    experimentalFocusEnabled: Boolean,
     audioPitchEnabled: Boolean,
     notificationsEnabled: Boolean,
     canPromote: Boolean,
     onChangeAppearance: (AppearanceMode) -> Unit,
     onToggleReducedTransparency: (Boolean) -> Unit,
-    onToggleExperimentalFocus: (Boolean) -> Unit,
     onToggleAudioPitch: (Boolean) -> Unit,
     onOpenLiveUpdateSettings: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
@@ -99,20 +97,6 @@ fun SettingsScreen(
         )
         Spacer(modifier = Modifier.height(ViSpacing.xl))
 
-        val context = androidx.compose.ui.platform.LocalContext.current
-        val prefs = remember(context) { context.getSharedPreferences("floating", 0) }
-        var floating by remember { mutableStateOf(prefs.getBoolean("enabled", false) && android.provider.Settings.canDrawOverlays(context)) }
-        fun setFloating(enabled: Boolean) {
-            floating = enabled
-            prefs.edit().putBoolean("enabled", enabled).apply()
-            if (CallService.currentSnapshot.running) {
-                context.startService(android.content.Intent(context, CallService::class.java).setAction(CallService.ACTION_REFRESH))
-            }
-        }
-        val permission = androidx.activity.compose.rememberLauncherForActivityResult(
-            androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
-        ) { setFloating(android.provider.Settings.canDrawOverlays(context)) }
-
         // Gruppierte Einstellungsliste im ruhigen Liquid-Glass-Stil
         Column(
             modifier = Modifier
@@ -120,22 +104,6 @@ fun SettingsScreen(
                 .glassCard(shape = RoundedCornerShape(ViRadii.card), elevation = 6.dp)
                 .padding(horizontal = ViSpacing.lg, vertical = ViSpacing.xs)
         ) {
-            Row(Modifier.fillMaxWidth().padding(vertical = ViSpacing.md), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(end = ViSpacing.sm)) {
-                    Text("Flüssige Island", color = colors.textPrimary, style = MaterialTheme.typography.bodyLarge)
-                    Text("Über anderen Apps anzeigen. Tippe auf die Welle für Profile und Anrufsteuerung.",
-                        color = colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
-                }
-                Switch(checked = floating, onCheckedChange = { enabled ->
-                    if (!enabled || android.provider.Settings.canDrawOverlays(context)) setFloating(enabled)
-                    else {
-                        val intent = android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            android.net.Uri.parse("package:" + context.packageName))
-                        runCatching { permission.launch(intent) }.onFailure { onOpenBatterySettings() }
-                    }
-                })
-            }
-            HorizontalDivider(thickness = 1.dp, color = colors.divider)
             SettingsNavRow(
                 title = stringResource(R.string.settings_appearance),
                 value = appearanceValue,
@@ -202,40 +170,6 @@ fun SettingsScreen(
             }
             HorizontalDivider(thickness = 1.dp, color = colors.divider)
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = ViSpacing.md),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = ViSpacing.md)) {
-                    Text(
-                        text = stringResource(R.string.settings_focus_title),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = colors.textPrimary
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = stringResource(R.string.settings_focus_hint),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textSecondary
-                    )
-                }
-                Switch(
-                    checked = experimentalFocusEnabled,
-                    onCheckedChange = onToggleExperimentalFocus,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = colors.onAccent,
-                        checkedTrackColor = colors.accent,
-                        uncheckedThumbColor = colors.textSecondary,
-                        uncheckedTrackColor = colors.surface,
-                        uncheckedBorderColor = colors.divider
-                    )
-                )
-            }
-            HorizontalDivider(thickness = 1.dp, color = colors.divider)
-
             SettingsNavRow(
                 title = stringResource(R.string.settings_diagnostics),
                 value = null,
@@ -249,7 +183,7 @@ fun SettingsScreen(
             style = MaterialTheme.typography.labelMedium,
             color = colors.textSecondary
         )
-        Spacer(modifier = Modifier.height(ViSpacing.navBottomReserve))
+        Spacer(modifier = Modifier.height(ViSpacing.xl))
     }
 
     if (showAppearanceSheet) {
@@ -487,6 +421,7 @@ private fun SettingsNavRow(
 fun DiagnosticsScreen(
     snapshot: CallService.ServiceSnapshot,
     hyperOsInfo: String,
+    audioPitchEnabled: Boolean,
     canPromote: Boolean,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
@@ -543,7 +478,7 @@ fun DiagnosticsScreen(
             HorizontalDivider(thickness = 1.dp, color = colors.divider)
             DiagRow(
                 stringResource(R.string.diag_fft),
-                stringResource(if (snapshot.usingRealFft) R.string.diag_fft_active else R.string.diag_fft_fallback)
+                stringResource(if (audioPitchEnabled) R.string.diag_fft_active else R.string.diag_fft_fallback)
             )
             HorizontalDivider(thickness = 1.dp, color = colors.divider)
             DiagRow(stringResource(R.string.diag_members), "${snapshot.memberCount}")
@@ -566,7 +501,7 @@ fun DiagnosticsScreen(
             style = MaterialTheme.typography.labelMedium,
             color = colors.textSecondary
         )
-        Spacer(modifier = Modifier.height(ViSpacing.navBottomReserve))
+        Spacer(modifier = Modifier.height(ViSpacing.xl))
     }
 }
 
